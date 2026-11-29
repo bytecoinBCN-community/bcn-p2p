@@ -1,0 +1,35 @@
+# Cross-build walletd.exe + bcn-escrow.exe (bytecoin 3.5.1 + bcn-p2p escrow patch) for Windows x64 with mingw-w64.
+# Build context: dir with ./bytecoin (patched) and ./lmdb. TEST BUILD.
+FROM ubuntu:24.04 AS build
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       mingw-w64 g++-mingw-w64-x86-64-posix cmake make perl dpkg-dev libboost-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+# OpenSSL from Ubuntu's own source package, static, for mingw64
+WORKDIR /tmp/ossl
+RUN apt-get update && apt-get source openssl && rm -rf /var/lib/apt/lists/* \
+    && cd openssl-*/ && ./Configure mingw64 no-shared no-tests no-asm -Dsecure_getenv=getenv --cross-compile-prefix=x86_64-w64-mingw32- \
+       --prefix=/opt/ossl --libdir=lib && make -j4 build_libs && make install_dev \
+    && mkdir -p /src/openssl && cp -r /opt/ossl/include /src/openssl/ && cp /opt/ossl/lib/libssl.a /opt/ossl/lib/libcrypto.a /src/openssl/ \
+    && rm -rf /tmp/ossl
+# header-only boost in its own folder, so host /usr/include is not on the mingw include path
+RUN mkdir -p /src/boost && cp -r /usr/include/boost /src/boost/boost
+COPY lmdb /src/lmdb
+COPY bytecoin /src/bytecoin
+WORKDIR /src/bytecoin
+# mingw headers are lower case
+RUN grep -rlE '#include <(Windows|Wincrypt|WinSock2|Winsock2|Ws2tcpip|WS2tcpip|ShlObj|Shlobj|MSWSock|Mswsock|Iphlpapi|Psapi|ShellAPI|Shellapi|WinError|Winerror)\.h>' src vendor \
+    | xargs -r sed -i -E 's/#include <(Windows|Wincrypt|WinSock2|Winsock2|Ws2tcpip|WS2tcpip|ShlObj|Shlobj|MSWSock|Mswsock|Iphlpapi|Psapi|ShellAPI|Shellapi|WinError|Winerror)\.h>/#include <\L\1.h>/'
+RUN sed -i -e 's|add_compile_options(/we4715)|add_compile_options(-maes -fno-strict-aliasing -Werror=return-type)|' -e 's/-Ot/-O2/g' -e 's/setupapi\.lib/setupapi/' -e 's/_WIN32_WINNT=0x0501/_WIN32_WINNT=0x0601/' CMakeLists.txt \
+    && sed -i 's/^link_libraries(bytecoin-crypto bytecoin-core)$/link_libraries(bytecoin-crypto bytecoin-core)\nif(MINGW)\n    link_libraries(ssl crypto ws2_32 wsock32 crypt32 ntdll setupapi bcrypt -static)\nendif()/' CMakeLists.txt \
+    && sed -i 's/find_package(Boost 1.65)/set(Boost_FOUND OFF)/' CMakeLists.txt
+ARG JOBS=4
+RUN mkdir -p build-win && cd build-win \
+    && cmake .. -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix \
+       -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
+       -DCMAKE_BUILD_TYPE=Release \
+    && make -j${JOBS} walletd bcn-escrow \
+    && x86_64-w64-mingw32-strip ../bin/walletd.exe ../bin/bcn-escrow.exe
+
+FROM scratch
+COPY --from=build /src/bytecoin/bin/walletd.exe /src/bytecoin/bin/bcn-escrow.exe /

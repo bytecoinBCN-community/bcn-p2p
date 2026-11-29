@@ -1,0 +1,14 @@
+diff --git a/src/Core/WalletLegacy.cpp b/src/Core/WalletLegacy.cpp
+index 0d8467e..cc26ba5 100644
+--- a/src/Core/WalletLegacy.cpp
++++ b/src/Core/WalletLegacy.cpp
+@@ -203,7 +203,8 @@ WalletLegacy::WalletLegacy(const Currency &currency, logging::ILogger &log, cons
+ 			throw Exception(
+ 			    api::WALLET_FILE_DECRYPT_ERROR, "Imported secret spend key does not match corresponding public key");
+ 		m_wallet_records.push_back(record);
+-		m_oldest_timestamp = 0;  // Alas, will scan entire blockchain
++		// bcn-p2p: honour --creation-timestamp for imported keys (load() already does; 0 = scan all, the old default)
++		m_oldest_timestamp = creation_timestamp;
+ 	}
+ 	m_records_map.insert(std::make_pair(m_wallet_records.at(0).spend_public_key, 0));
+ 	save_and_check();  // TODO - better swap in save_and_check

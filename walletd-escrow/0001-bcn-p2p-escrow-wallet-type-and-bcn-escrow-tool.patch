@@ -1,0 +1,369 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ec0d1e8..6b18500 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -199,6 +199,7 @@ else()
+ endif()
+ 
+ add_executable(minerd src/main_miner.cpp)
++add_executable(bcn-escrow src/main_escrow.cpp)  # bcn-p2p: escrow key shares, address, joint sH proof
+ add_executable(tests src/main_tests.cpp tests/io.hpp tests/Random.hpp
+         tests/blockchain/test_blockchain.cpp tests/blockchain/test_blockchain.hpp
+         tests/crypto/test_crypto.cpp tests/crypto/test_crypto.hpp
+diff --git a/src/Core/WalletHDsqlite.cpp b/src/Core/WalletHDsqlite.cpp
+index e231c33..0723ae2 100644
+--- a/src/Core/WalletHDsqlite.cpp
++++ b/src/Core/WalletHDsqlite.cpp
+@@ -153,6 +153,51 @@ WalletHDsqlite::WalletHDsqlite(const Currency &currency, logging::ILogger &log,
+ 	commit();
+ }
+ 
++EscrowKeys EscrowKeys::from_hex(const std::string &hex) {
++	EscrowKeys k;
++	if (hex.size() != 128 && hex.size() != 256)
++		throw Wallet::Exception(api::WALLETD_WRONG_ARGS,
++		    "Escrow keys must be 128 hex (view_seed + spend secret) or 256 hex (view_seed + sH + proof)");
++	if (!pod_from_hex(hex.substr(0, 64), &k.view_seed) || k.view_seed == Hash{})
++		throw Wallet::Exception(api::WALLETD_WRONG_ARGS, "Escrow keys - invalid view_seed");
++	if (hex.size() == 128) {
++		PublicKey tmp;
++		if (!pod_from_hex(hex.substr(64, 64), &k.spend_secret_key) || k.spend_secret_key == SecretKey{} ||
++		    !secret_key_to_public_key(k.spend_secret_key, &tmp))
++			throw Wallet::Exception(api::WALLETD_WRONG_ARGS, "Escrow keys - invalid spend secret");
++		return k;
++	}
++	if (!pod_from_hex(hex.substr(64, 64), &k.sH) || !key_in_main_subgroup(k.sH))
++		throw Wallet::Exception(api::WALLETD_WRONG_ARGS, "Escrow keys - invalid sH");
++	if (!pod_from_hex(hex.substr(128, 64), &k.sH_proof.c) || !pod_from_hex(hex.substr(192, 64), &k.sH_proof.r))
++		throw Wallet::Exception(api::WALLETD_WRONG_ARGS, "Escrow keys - invalid sH proof encoding");
++	if (!check_proof_H(k.sH, k.sH_proof))
++		throw Wallet::Exception(api::WALLETD_WRONG_ARGS, "Escrow keys - sH proof does not verify");
++	return k;
++}
++
++WalletHDsqlite::WalletHDsqlite(const Currency &currency, logging::ILogger &log, const std::string &path,
++    const std::string &password, const EscrowKeys &escrow_keys, Timestamp creation_timestamp)
++    : WalletHDsqlite(currency, log, path, password, std::string{}, creation_timestamp, std::string{}, false) {
++	put("version", current_version, true);
++	put("coinname", CRYPTONOTE_NAME, true);
++	put("view_seed", escrow_keys.view_seed.as_binary_array(), true);
++	if (escrow_keys.spend_secret_key != SecretKey{}) {
++		put("escrow_spend_key", seria::to_binary(escrow_keys.spend_secret_key), true);
++	} else {  // ordinary view-only layout, loadable by stock walletd
++		put("sH", escrow_keys.sH.as_binary_array(), true);
++		put("view_secrets_signature", seria::to_binary(escrow_keys.sH_proof), true);
++	}
++	put(ADDRESS_COUNT_PREFIX, seria::to_binary(1U), true);
++	on_first_output_found(creation_timestamp);
++	try {
++		load();
++	} catch (const std::exception &) {
++		std::throw_with_nested(Exception{api::WALLET_FILE_DECRYPT_ERROR, "Escrow keys rejected"});
++	}
++	commit();
++}
++
+ void WalletHDsqlite::load() {
+ 	std::string version;
+ 	if (!get("version", version)) {
+@@ -191,10 +236,17 @@ void WalletHDsqlite::load() {
+ 				invariant(get("view_key_audit", ba), "Wallet corrupted - no audit key base");
+ 				seria::from_binary(m_audit_key_base.secret_key, ba);
+ 			}
+-			invariant(get("sH", ba), "Wallet corrupted - no sH key");
+-			seria::from_binary(m_sH, ba);
+-			invariant(get("view_secrets_signature", ba), "Wallet audit secrets are corrupted");
+-			seria::from_binary(m_view_secrets_signature, ba);
++			if (get("escrow_spend_key", ba)) {  // bcn-p2p escrow wallet with combined spend secret
++				invariant(m_view_seed != Hash{}, "Wallet corrupted - escrow wallet without view seed");
++				seria::from_binary(m_spend_secret_key, ba);
++				m_sH                     = to_bytes(crypto::H * m_spend_secret_key);
++				m_view_secrets_signature = generate_proof_H(m_spend_secret_key);
++			} else {
++				invariant(get("sH", ba), "Wallet corrupted - no sH key");
++				seria::from_binary(m_sH, ba);
++				invariant(get("view_secrets_signature", ba), "Wallet audit secrets are corrupted");
++				seria::from_binary(m_view_secrets_signature, ba);
++			}
+ 		}
+ 		derive_secrets(mnemonic, mnemonic_password);
+ 	}
+diff --git a/src/Core/WalletHDsqlite.hpp b/src/Core/WalletHDsqlite.hpp
+index dce6338..2b28706 100644
+--- a/src/Core/WalletHDsqlite.hpp
++++ b/src/Core/WalletHDsqlite.hpp
+@@ -9,6 +9,15 @@
+ 
+ namespace cn {
+ 
++// bcn-p2p escrow: Amethyst wallet whose spend secret is split between trade parties (see bcn-p2p/SPEC.md)
++struct EscrowKeys {
++	Hash view_seed;               // shared by all parties
++	SecretKey spend_secret_key;   // full escrow wallet; zero for view-only
++	PublicKey sH;                 // view-only: s*H computed from share commitments
++	Signature sH_proof;           // view-only: joint proof of knowledge of s (check_proof_H)
++	static EscrowKeys from_hex(const std::string &hex);  // 128 hex (full) or 256 hex (view-only)
++};
++
+ class WalletHDsqlite : public WalletHDBase {
+ 	std::string m_path;
+ 	platform::sqlite::Dbi m_db_dbi;
+@@ -43,6 +52,8 @@ public:
+ 	WalletHDsqlite(const Currency &currency, logging::ILogger &log, const std::string &path,
+ 	    const std::string &password, const std::string &mnemonic, Timestamp creation_timestamp,
+ 	    const std::string &mnemonic_password, bool hardware_wallet);
++	WalletHDsqlite(const Currency &currency, logging::ILogger &log, const std::string &path,
++	    const std::string &password, const EscrowKeys &escrow_keys, Timestamp creation_timestamp);
+ 	hardware::Proxy *get_hw() const override { return m_hw.get(); }
+ 	void import_view_key() override;
+ 	bool is_view_only() const override { return m_hw ? false : WalletHDBase::is_view_only(); }
+diff --git a/src/main_escrow.cpp b/src/main_escrow.cpp
+new file mode 100644
+index 0000000..bd4d97e
+--- /dev/null
++++ b/src/main_escrow.cpp
+@@ -0,0 +1,192 @@
++// bcn-p2p escrow helper (see bcn-p2p/SPEC.md). Licensed under the GNU Lesser General Public License.
++// Stateless key math for 2-of-3 (or 2-of-2) escrow on an Amethyst address. Every command prints one JSON object.
++
++#include <iostream>
++#include <vector>
++#include "Core/Config.hpp"
++#include "Core/Currency.hpp"
++#include "common/CommandLine.hpp"
++#include "common/StringTools.hpp"
++#include "crypto/crypto.hpp"
++#include "crypto/crypto_helpers.hpp"
++
++using namespace cn;
++using namespace common;
++using namespace crypto;
++
++static const char USAGE[] = R"(bcn-escrow - bcn-p2p escrow key tool (TEST VERSION, not reviewed by a cryptographer)
++
++Shares (each pair X,Y of parties derives k_XY by Diffie-Hellman; escrow spend secret s = sum of all k_XY):
++  bcn-escrow keygen                                   long-term trade key {secret, public}
++  bcn-escrow share <trade_id> <my_secret> <peer_pub>  {share k_XY, commitment k_XY*H}
++  bcn-escrow sum-secrets <k1> [<k2> ...]              {secret s, sH}
++  bcn-escrow sum-points <P1> [<P2> ...]               {point} (sH from share commitments)
++  bcn-escrow address <main|test|stage> <view_seed> <sH>   {address} first Amethyst address of the escrow
++  bcn-escrow new-view-seed                            {view_seed}
++
++Joint proof that sH = s*H, s split as s = x_1 + x_2 + ... (each party proves its x_i):
++  bcn-escrow proof-nonce                              {k (keep secret), R = k*H, commit = keccak(R)}
++  bcn-escrow proof-check-commit <R> <commit>          {valid}
++  bcn-escrow proof-challenge <sH> <R1> [<R2> ...]     {c = Hs(sH || R1+R2+...)}
++  bcn-escrow proof-respond <c> <k> <x>                {r = k - c*x}
++  bcn-escrow proof-combine <sH> <c> <r1> [<r2> ...]   {proof, valid}
++
++walletd import lines (walletd --create-wallet --wallet-type=escrow --import-keys):
++  bcn-escrow import-full <view_seed> <s>              {import}  128 hex
++  bcn-escrow import-view <view_seed> <sH> <proof>     {import}  256 hex
++)";
++
++[[noreturn]] static void fail(const std::string &msg) {
++	std::cout << "{\"error\": \"" << msg << "\"}" << std::endl;
++	exit(1);
++}
++
++template<typename T>
++static T from(const std::string &hex, const char *what) {
++	T v;
++	if (!pod_from_hex(hex, &v))
++		fail(std::string("bad hex for ") + what);
++	return v;
++}
++static SecretKey scalar(const std::string &hex, const char *what) {
++	SecretKey s = from<SecretKey>(hex, what);
++	if (!sc_isvalid_vartime(&s))
++		fail(std::string("not a reduced scalar: ") + what);
++	return s;
++}
++static PublicKey point(const std::string &hex, const char *what) {
++	PublicKey p = from<PublicKey>(hex, what);
++	if (!key_in_main_subgroup(p))
++		fail(std::string("point not in main subgroup: ") + what);
++	return p;
++}
++static PublicKey mul_H(const SecretKey &s) { return to_bytes(H * s); }
++template<typename T>
++static std::string hx(const T &v) { return pod_to_hex(v); }
++
++int main(int argc, const char *argv[]) {
++	std::vector<std::string> a(argv + 1, argv + argc);
++	if (a.empty() || a[0] == "-h" || a[0] == "--help") {
++		std::cout << USAGE;
++		return a.empty() ? 1 : 0;
++	}
++	const std::string &cmd = a[0];
++	auto need              = [&](size_t n) {
++        if (a.size() < n + 1)
++            fail("not enough arguments for " + cmd);
++	};
++	if (cmd == "keygen") {
++		KeyPair kp = random_keypair();
++		std::cout << "{\"secret\": \"" << hx(kp.secret_key) << "\", \"public\": \"" << hx(kp.public_key) << "\"}" << std::endl;
++	} else if (cmd == "new-view-seed") {
++		Hash h;
++		generate_random_bytes(h.data, sizeof(h.data));
++		std::cout << "{\"view_seed\": \"" << hx(h) << "\"}" << std::endl;
++	} else if (cmd == "share") {
++		need(3);
++		BinaryArray trade_id;
++		if (!from_hex(a[1], &trade_id) || trade_id.size() < 16)
++			fail("trade_id must be at least 16 bytes of hex");
++		const SecretKey my  = scalar(a[2], "my_secret");
++		const PublicKey peer = point(a[3], "peer_pub");
++		const PublicKey dh   = to_bytes(P3(peer) * my);
++		KeccakStream ks;
++		ks.append("bcn-p2p-escrow-share-v1");
++		ks.append(trade_id.data(), trade_id.size());
++		ks.append(dh);
++		const SecretKey k = ks.hash_to_scalar();
++		std::cout << "{\"share\": \"" << hx(k) << "\", \"commitment\": \"" << hx(mul_H(k)) << "\"}" << std::endl;
++	} else if (cmd == "sum-secrets") {
++		need(1);
++		SecretKey s{};
++		for (size_t i = 1; i < a.size(); ++i)
++			s = s + scalar(a[i], "share");
++		std::cout << "{\"secret\": \"" << hx(s) << "\", \"sH\": \"" << hx(mul_H(s)) << "\"}" << std::endl;
++	} else if (cmd == "sum-points") {
++		need(1);
++		P3 sum(point(a[1], "point"));
++		for (size_t i = 2; i < a.size(); ++i)
++			sum = sum + P3(point(a[i], "point"));
++		std::cout << "{\"point\": \"" << hx(to_bytes(sum)) << "\"}" << std::endl;
++	} else if (cmd == "address") {
++		need(3);
++		const std::string net = "--net=" + a[1];
++		const char *cargv[]   = {"bcn-escrow", net.c_str()};
++		CommandLine cl(2, cargv);
++		Config config(cl);
++		Currency currency(config);
++		const Hash view_seed     = from<Hash>(a[2], "view_seed");
++		const PublicKey sH       = point(a[3], "sH");
++		const BinaryArray vk     = view_seed.as_binary_array() | as_binary_array("view_key");
++		const SecretKey v        = hash_to_scalar(vk.data(), vk.size());
++		const BinaryArray ak     = view_seed.as_binary_array() | as_binary_array("view_key_audit");
++		const SecretKey a0       = hash_to_scalar(ak.data(), ak.size());
++		const PublicKey A_plus_sH = to_bytes(P3(a0 * G) + P3(sH));
++		std::vector<KeyPair> keys(1);
++		generate_hd_spendkeys(SecretKey{}, A_plus_sH, 0, &keys);
++		const PublicKey S  = keys.at(0).public_key;
++		const PublicKey Sv = to_bytes(P3(S) * v);
++		std::cout << "{\"address\": \"" << currency.account_address_as_string(AccountAddressAmethyst{S, Sv}) << "\"}"
++		          << std::endl;
++	} else if (cmd == "proof-nonce") {
++		const SecretKey k = random_scalar();
++		const PublicKey R = mul_H(k);
++		std::cout << "{\"k\": \"" << hx(k) << "\", \"R\": \"" << hx(R) << "\", \"commit\": \"" << hx(cn_fast_hash(R.data, sizeof(R.data)))
++		          << "\"}" << std::endl;
++	} else if (cmd == "proof-check-commit") {
++		need(2);
++		const PublicKey R = point(a[1], "R");
++		const bool ok     = cn_fast_hash(R.data, sizeof(R.data)) == from<Hash>(a[2], "commit");
++		std::cout << "{\"valid\": " << (ok ? "true" : "false") << "}" << std::endl;
++	} else if (cmd == "proof-challenge") {
++		need(2);
++		const PublicKey sH = point(a[1], "sH");
++		P3 R(point(a[2], "R"));
++		for (size_t i = 3; i < a.size(); ++i)
++			R = R + P3(point(a[i], "R"));
++		KeccakStream ks;  // must match crypto::check_proof_H
++		ks.append(sH);
++		ks.append(to_bytes(R));
++		std::cout << "{\"c\": \"" << hx(ks.hash_to_scalar()) << "\"}" << std::endl;
++	} else if (cmd == "proof-respond") {
++		need(3);
++		const SecretKey c = scalar(a[1], "c");
++		const SecretKey k = scalar(a[2], "k");
++		const SecretKey x = scalar(a[3], "x");
++		const SecretKey r = k - c * x;
++		std::cout << "{\"r\": \"" << hx(r) << "\"}" << std::endl;
++	} else if (cmd == "proof-combine") {
++		need(3);
++		const PublicKey sH = point(a[1], "sH");
++		Signature sig;
++		sig.c = scalar(a[2], "c");
++		SecretKey r{};
++		for (size_t i = 3; i < a.size(); ++i)
++			r = r + scalar(a[i], "r");
++		sig.r         = r;
++		const bool ok = check_proof_H(sH, sig);
++		std::cout << "{\"proof\": \"" << pod_to_hex(sig.c) << pod_to_hex(sig.r) << "\", \"valid\": "
++		          << (ok ? "true" : "false") << "}" << std::endl;
++		return ok ? 0 : 1;
++	} else if (cmd == "import-full") {
++		need(2);
++		const Hash vs     = from<Hash>(a[1], "view_seed");
++		const SecretKey s = scalar(a[2], "s");
++		std::cout << "{\"import\": \"" << hx(vs) << hx(s) << "\"}" << std::endl;
++	} else if (cmd == "import-view") {
++		need(3);
++		const Hash vs      = from<Hash>(a[1], "view_seed");
++		const PublicKey sH = point(a[2], "sH");
++		if (a[3].size() != 128)
++			fail("proof must be 128 hex");
++		Signature sig;
++		sig.c = scalar(a[3].substr(0, 64), "proof.c");
++		sig.r = scalar(a[3].substr(64), "proof.r");
++		if (!check_proof_H(sH, sig))
++			fail("proof does not verify");
++		std::cout << "{\"import\": \"" << hx(vs) << hx(sH) << a[3] << "\"}" << std::endl;
++	} else {
++		fail("unknown command " + cmd + ", see --help");
++	}
++	return 0;
++}
+diff --git a/src/main_walletd.cpp b/src/main_walletd.cpp
+index caccbe8..014a370 100644
+--- a/src/main_walletd.cpp
++++ b/src/main_walletd.cpp
+@@ -33,10 +33,12 @@ Usage:
+ 
+ Creating wallets:
+   --create-wallet                       Create wallet file with existing BIP39 mnemonic read as a line from stdin.
+-  --wallet-type=<type>                  Possible values are 'amethyst', 'legacy', 'hardware' [default: 'amethyst'].
++  --wallet-type=<type>                  Possible values are 'amethyst', 'legacy', 'hardware', 'escrow' [default: 'amethyst'].
+   --creation-timestamp=<t>              Set wallet creation timestamp (unix timestamp or 'now') [default: 0].
+   --address-count=<c>                   Immediately generate number of addresses [default: 1].
+-  --import-keys                         Import keys read as a line from stdin (only for 'legacy' wallet type).
++  --import-keys                         Import keys read as a line from stdin (only for 'legacy' and 'escrow' wallet types).
++                                        'escrow' (bcn-p2p): view_seed+spend_secret (128 hex) for a full escrow wallet,
++                                        view_seed+sH+proof (256 hex) for a view-only one; see bcn-escrow tool.
+ 
+ Modifying wallets:
+   --set-password                        Read new password as a line from stdin (twice) and re-encrypt wallet file, then exit.
+@@ -239,13 +241,16 @@ std::unique_ptr<Wallet> create_wallet(const Currency &currency, logging::ILogger
+ 	std::string wallet_type = "amethyst";
+ 	if (const char *pa = cmd.get("--wallet-type")) {
+ 		wallet_type = pa;
+-		if (wallet_type != "amethyst" && wallet_type != "legacy" && wallet_type != "hardware")
++		if (wallet_type != "amethyst" && wallet_type != "legacy" && wallet_type != "hardware" &&
++		    wallet_type != "escrow")
+ 			wrong_args("Command line option --wallet-type has wrong value '" + wallet_type +
+-			           "', should be 'amethyst', 'legacy' or 'hardware'");
++			           "', should be 'amethyst', 'legacy', 'hardware' or 'escrow'");
+ 	}
+ 	const bool import_keys = cmd.get_bool("--import-keys");
+-	if (import_keys && wallet_type != "legacy")
+-		wrong_args("Command line option --import-keys can only be used with --wallet-type=legacy");
++	if (import_keys && wallet_type != "legacy" && wallet_type != "escrow")
++		wrong_args("Command line option --import-keys can only be used with --wallet-type=legacy or escrow");
++	if (!import_keys && wallet_type == "escrow")
++		wrong_args("Command line option --wallet-type=escrow requires --import-keys");
+ 	size_t address_count = 0;
+ 	if (const char *pa = cmd.get("--address-count")) {
+ 		if (wallet_type == "legacy")
+@@ -293,6 +298,11 @@ std::unique_ptr<Wallet> create_wallet(const Currency &currency, logging::ILogger
+ 	} else if (wallet_type == "legacy") {
+ 		wallet = std::make_unique<WalletLegacy>(
+ 		    currency, log, wallet_file, new_password, import_keys_value, creation_timestamp);
++	} else if (wallet_type == "escrow") {
++		const EscrowKeys escrow_keys = EscrowKeys::from_hex(boost::algorithm::trim_copy(import_keys_value));
++		wallet                       = std::make_unique<WalletHDsqlite>(
++            currency, log, wallet_file, new_password, escrow_keys, creation_timestamp);
++		wallet->create_look_ahead_records(address_count);
+ 	}
+ 	std::cout << "Successfully created wallet with first address "
+ 	          << currency.account_address_as_string(wallet->get_first_address()) << std::endl;

@@ -1,0 +1,123 @@
+diff --git a/basicswap/basicswap.py b/basicswap/basicswap.py
+index 805715a..2918af6 100644
+--- a/basicswap/basicswap.py
++++ b/basicswap/basicswap.py
+@@ -4296,8 +4296,23 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+         tolerance = self.calculateRateTolerance(offer_rate)
+         return abs(rate1 - rate2) <= tolerance
+ 
+-    def validateBidAmount(self, offer, bid_amount: int, bid_rate: int) -> None:
+-        ensure(bid_rate > 0, "Bid rate must be greater than zero")
++    def amountsMatchOfferRate(self, offer, bid_amount: int, bid_amount_to: int) -> bool:
++        # Compare amounts, not rates rounded to one unit of coin_to per coin_from (0 for very
++        # cheap coins). Tolerance as ratesMatch: 0.01%, and at least one unit of coin_to.
++        lhs: int = bid_amount_to * offer.amount_from
++        rhs: int = offer.amount_to * bid_amount
++        return abs(lhs - rhs) <= max(rhs // 10000, offer.amount_from)
++
++    def validateBidAmount(
++        self, offer, bid_amount: int, bid_rate: int, bid_amount_to: int = None
++    ) -> None:
++        by_amounts: bool = (
++            bid_amount_to is not None and bool(offer.amount_to) and bool(offer.amount_from)
++        )
++        if by_amounts:
++            ensure(bid_amount_to > 0, "Bid amount to must be greater than zero")
++        else:
++            ensure(bid_rate > 0, "Bid rate must be greater than zero")
+         ensure(bid_amount >= offer.min_bid_amount, "Bid amount below minimum")
+         ensure(bid_amount <= offer.amount_from, "Bid amount above offer amount")
+         if not offer.amount_negotiable:
+@@ -4306,7 +4321,11 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+             )
+         if not offer.rate_negotiable:
+             ensure(
+-                self.ratesMatch(bid_rate, offer.rate, offer.rate),
++                (
++                    self.amountsMatchOfferRate(offer, bid_amount, bid_amount_to)
++                    if by_amounts
++                    else self.ratesMatch(bid_rate, offer.rate, offer.rate)
++                ),
+                 "Rate mismatch.",
+             )
+ 
+@@ -5765,13 +5784,19 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+             amount_to: int = (
+                 offer.amount_to
+                 if amount == offer.amount_from
+-                else (amount * offer.rate) // ci_from.COIN()
++                else (
++                    (amount * offer.amount_to) // offer.amount_from
++                    if offer.amount_to and offer.amount_from
++                    else (amount * offer.rate) // ci_from.COIN()
++                )
+             )
+         bid_rate: int = ci_from.make_int(amount_to / amount, r=1)
+ 
+         if offer.amount_negotiable and not offer.rate_negotiable:
+ 
+-            if extra_options.get("adjust_amount_for_rate", True):
++            if extra_options.get("adjust_amount_for_rate", True) and not (
++                offer.amount_to and offer.amount_from
++            ):
+                 self.log.debug(
+                     "Attempting to reduce amount to match offer rate within tolerance."
+                 )
+@@ -5941,7 +5966,7 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+         amount, amount_to, bid_rate = self.setBidAmounts(
+             amount, offer, extra_options, ci_from
+         )
+-        self.validateBidAmount(offer, amount, bid_rate)
++        self.validateBidAmount(offer, amount, bid_rate, amount_to)
+ 
+         try:
+             cursor = self.openDB()
+@@ -6922,7 +6947,7 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+                 self.validateBidValidTime(
+                     offer.swap_type, coin_from, coin_to, valid_for_seconds
+                 )
+-                self.validateBidAmount(offer, amount, bid_rate)
++                self.validateBidAmount(offer, amount, bid_rate, amount_to)
+ 
+             # TODO: Better tx size estimate
+             fee_rate_to = xmr_offer.b_fee_rate
+@@ -12652,7 +12677,7 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+         ci_from = self.ci(offer.coin_from)
+         ci_to = self.ci(coin_to)
+         bid_rate: int = ci_from.make_int(bid_data.amount_to / bid_data.amount, r=1)
+-        self.validateBidAmount(offer, bid_data.amount, bid_rate)
++        self.validateBidAmount(offer, bid_data.amount, bid_rate, bid_data.amount_to)
+ 
+         self.validateMessageNets(bid_data.message_nets)
+ 
+@@ -13116,7 +13141,7 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+         ensure(now <= msg["sent"] + bid_data.time_valid, "Bid expired")
+ 
+         bid_rate: int = ci_from.make_int(bid_data.amount_to / bid_data.amount, r=1)
+-        self.validateBidAmount(offer, bid_data.amount, bid_rate)
++        self.validateBidAmount(offer, bid_data.amount, bid_rate, bid_data.amount_to)
+ 
+         ensure(ci_to.verifyKey(bid_data.kbvf), "Invalid chain B follower view key")
+         ensure(
+@@ -15646,7 +15671,7 @@ class BasicSwap(BaseApp, BSXNetwork, UIApp):
+         reversed_rate: int = ci_from.make_int(
+             bid_data.amount_from / bid_data.amount_to, r=1
+         )
+-        self.validateBidAmount(offer, bid_data.amount_from, bid_rate)
++        self.validateBidAmount(offer, bid_data.amount_from, bid_rate, bid_data.amount_to)
+ 
+         _, _ = self.expandMessageNets(bid_data.message_nets)
+ 
+diff --git a/basicswap/js_server.py b/basicswap/js_server.py
+index f7c82e0..ff7d8f0 100644
+--- a/basicswap/js_server.py
++++ b/basicswap/js_server.py
+@@ -521,7 +521,7 @@ def js_offers(self, url_split, post_string, is_json, sent=False) -> bytes:
+             "coin_to": ci_to.coin_name(),
+             "amount_from": ci_from.format_amount(o.amount_from),
+             "amount_to": ci_to.format_amount(
+-                (o.amount_from * o.rate) // ci_from.COIN()
++                o.amount_to if o.amount_to else (o.amount_from * o.rate) // ci_from.COIN()
+             ),
+             "rate": ci_to.format_amount(o.rate),
+             "min_bid_amount": ci_from.format_amount(o.min_bid_amount),

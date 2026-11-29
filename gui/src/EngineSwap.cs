@@ -1,0 +1,226 @@
+// Swap trades (SPEC §3.1, mode A; §6.1 proto "swap" v1): an atomic swap BCN <-> BTC/LTC run by BasicSwap.
+// The app does not hold swap keys or coins: each side runs its own BasicSwap (with BCN added, ../basicswap-bcn)
+// and the app drives it over BasicSwap's JSON API. Nostr only lists the offer:
+//   maker: BasicSwap offer (auto-accept) -> Nostr offer, tags proto=swap, pv=1, bsx=<BasicSwap offer id>
+//   taker: its BasicSwap must have received that offer over BasicSwap's network -> bid for the full amount
+// From then on both BasicSwaps run the protocol; the app polls the bid and shows the steps.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+
+namespace BcnP2P
+{
+    public class BasicSwapClient
+    {
+        readonly string root;
+        public BasicSwapClient(string url) { root = url.TrimEnd('/'); }
+
+        // Every call is a POST: BasicSwap allows GET only for its listed read routes.
+        public object Call(string path, Dictionary<string, object> body = null)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(root + "/json/" + path);
+            req.Method = "POST"; req.ContentType = "application/json"; req.Timeout = 60000; req.ReadWriteTimeout = 60000;
+            var data = Encoding.UTF8.GetBytes(Json.Write(body ?? new Dictionary<string, object>()));
+            using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
+            string text;
+            using (var resp = req.GetResponse())
+            using (var r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) text = r.ReadToEnd();
+            var o = Json.Parse(text);
+            var d = o as Dictionary<string, object>;
+            if (d != null && d.ContainsKey("error")) throw new Exception("BasicSwap: " + Json.S(d, "error"));
+            return o;
+        }
+
+        public int AutoAcceptStrategy()
+        {
+            // the default "Accept All" automation strategy of a new BasicSwap
+            // rows: [id, label, type]
+            foreach (var s in ((IEnumerable)Call("automationstrategies")).Cast<object>().Select(x => ((IEnumerable)x).Cast<object>().ToArray()))
+                if (s.Length > 1 && Convert.ToString(s[1]).IndexOf("Accept All", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return Convert.ToInt32(s[0], CultureInfo.InvariantCulture);
+            throw new Exception("BasicSwap has no \"Accept All\" automation strategy");
+        }
+
+        // lockBlocks > 0 (test only): lock by blocks instead of hours; BasicSwap accepts it only in debug mode
+        public string NewOffer(string coinFrom, string coinTo, string amtFrom, string amtTo, int lockHrs, int validHrs, int lockBlocks = 0)
+        {
+            var body = new Dictionary<string, object> {
+                { "coin_from", coinFrom }, { "coin_to", coinTo }, { "amt_from", amtFrom }, { "amt_to", amtTo },
+                { "swap_type", "adaptor_sig" }, { "validhrs", validHrs }, { "amt_var", false }, { "rate_var", false },
+                { "automation_strat_id", AutoAcceptStrategy() } };
+            if (lockBlocks > 0) { body["lock_type"] = 1; body["lock_blocks"] = lockBlocks; }  // SEQUENCE_LOCK_BLOCKS
+            else body["lockhrs"] = lockHrs;
+            return Json.S(Json.Obj(Call("offers/new", body)), "offer_id");
+        }
+
+        public Dictionary<string, object> Offer(string id)
+        {
+            var l = Call("offers/" + id) as IEnumerable;
+            return l == null ? null : l.Cast<object>().Select(Json.Obj).FirstOrDefault();
+        }
+
+        // debugInd > 0 (test only): a BasicSwap DebugTypes value, e.g. 1 = stop after the script coin lock,
+        // 5 = make an invalid BCN lock; BasicSwap applies it only in debug mode
+        public string NewBid(string offerId, string amountFrom, int debugInd = 0)
+        {
+            var body = new Dictionary<string, object> { { "offer_id", offerId }, { "amount_from", amountFrom } };
+            if (debugInd > 0) body["debugind"] = debugInd;
+            return Json.S(Json.Obj(Call("bids/new", body)), "bid_id");
+        }
+
+        public Dictionary<string, object> Bid(string id) { return Json.Obj(Call("bids/" + id)); }
+
+        public List<Dictionary<string, object>> BidsForOffer(string offerId)
+        {
+            var l = Call("bids", new Dictionary<string, object> { { "offer_id", offerId } }) as IEnumerable;
+            return l == null ? new List<Dictionary<string, object>>() : l.Cast<object>().Select(Json.Obj).ToList();
+        }
+    }
+
+    public partial class Engine
+    {
+        public static readonly string[] SwapCoins = { "BTC", "LTC" };  // script coins BasicSwap swaps against BCN
+        public const int SwapLockHours = 24;
+
+        BasicSwapClient Bsx()
+        {
+            if (string.IsNullOrEmpty(S.BasicSwapUrl)) throw new Exception("set the BasicSwap API address in Settings to use swaps");
+            return new BasicSwapClient(S.BasicSwapUrl);
+        }
+
+        static string Ticker(string coin) { return coin; }  // the app's swap coins have BasicSwap's tickers
+
+        // Test hooks for refund paths (swap_test.ps1), testnet only; BasicSwap honours them only in debug mode:
+        // BCNP2P_SWAP_LOCK_BLOCKS=<n> locks offers by n blocks; BCNP2P_SWAP_DEBUGIND=<DebugTypes> goes with the bid.
+        int TestHook(string name)
+        {
+            int v;
+            return S.Net != "main" && int.TryParse(Environment.GetEnvironmentVariable(name), out v) && v > 0 ? v : 0;
+        }
+
+        string CreateSwapOffer(string side, string amount, string coin, string total)
+        {
+            if (Array.IndexOf(SwapCoins, coin) < 0) throw new Exception("swaps are for " + string.Join(", ", SwapCoins) + " only");
+            // Selling BCN, BasicSwap's rate is BTC (or LTC) per BCN: below 1 satoshi at market (~6.6e-10 BTC,
+            // Nov 2026). Stock BasicSwap rounds it to 0 and refuses the bids; BasicSwap with BCN from
+            // basicswap-bcn includes rate_precision.py, which checks bids by amounts instead (see Unpatched below).
+            CheckMainLimits(amount);
+            var bsx = Bsx();
+            // sell BCN: BasicSwap offer BCN -> coin; buy BCN: coin -> BCN
+            int lockBlocks = TestHook("BCNP2P_SWAP_LOCK_BLOCKS");
+            var bsxOffer = side == "sell" ? bsx.NewOffer("BCN", Ticker(coin), amount, total, SwapLockHours, 24, lockBlocks)
+                                          : bsx.NewOffer(Ticker(coin), "BCN", total, amount, SwapLockHours, 24, lockBlocks);
+            var offerId = Nostr.Hex(Nostr.Random(16));
+            var tags = new List<string[]> {
+                new[] {"d", offerId}, new[] {"k", side}, new[] {"f", coin}, new[] {"s", "pending"}, new[] {"amt", amount}, new[] {"fa", total},
+                new[] {"pm", coin}, new[] {"network", S.Net}, new[] {"layer", "onchain"}, new[] {"y", AppTag}, new[] {"z", "order"},
+                new[] {"proto", "swap"}, new[] {"pv", "1"}, new[] {"bsx", bsxOffer},
+                new[] {"expiration", (Nostr.Now() + 86400).ToString(CultureInfo.InvariantCulture)} };
+            var t = M("nostr_sk", Nostr.NewSecret(), "key", offerId, "offer_id", offerId, "role", "maker", "side", side == "sell" ? "seller" : "buyer",
+                "amount", amount, "coin", coin, "total", total, "offer_tags", tags, "state", "SWAP_OFFER", "created", Nostr.Now(),
+                "proto", "swap", "pv", 1L, "bsx_offer", bsxOffer);
+            if (Nostr.Publish(S.Relays, Nostr.MakeEvent(G(t, "nostr_sk"), KOffer, "", tags)) == 0) throw new Exception("no relay accepted the offer");
+            LogT(t, "swap offer: BasicSwap offer " + bsxOffer.Substring(0, 12) + "… (auto-accept), published on Nostr");
+            Save(t);
+            return offerId;
+        }
+
+        string TakeSwap(Offer o)
+        {
+            if (string.IsNullOrEmpty(o.Bsx)) throw new Exception("swap offer without a BasicSwap offer id");
+            CheckMainLimits(o.Amount);
+            var bsx = Bsx();
+            var bo = bsx.Offer(o.Bsx);
+            if (bo == null) throw new Exception("your BasicSwap has not received this offer yet; try again in a minute");
+            // bid for the whole offer: amount_from in the BasicSwap offer's coin_from
+            string bid;
+            try { bid = bsx.NewBid(o.Bsx, Json.S(bo, "amount_from"), TestHook("BCNP2P_SWAP_DEBUGIND")); }
+            catch (Exception ex) { throw Unpatched(ex); }
+            var t = M("key", o.Id, "offer_id", o.Id, "role", "taker", "side", o.Side == "sell" ? "buyer" : "seller", "amount", o.Amount, "coin", o.Coin,
+                "total", o.Total, "peer_pk", o.Maker, "state", "SWAP_BID", "created", Nostr.Now(), "proto", "swap", "pv", 1L,
+                "bsx_offer", o.Bsx, "bsx_bid", bid);
+            LogT(t, "bid " + bid.Substring(0, 12) + "… sent through BasicSwap");
+            Save(t);
+            return o.Id;
+        }
+
+        // A BasicSwap without basicswap-bcn's rate precision patch refuses bids whose price is below
+        // one unit of coin_to per coin_from (BCN sold for BTC at market): say what to do.
+        static Exception Unpatched(Exception ex)
+        {
+            return ex.Message.Contains("Bid rate must be greater than zero")
+                ? new Exception("your BasicSwap cannot handle a price below 1 satoshi per BCN: install BCN with basicswap-bcn (register_bcn.py includes rate_precision.py)")
+                : ex;
+        }
+
+        // BasicSwap bid state -> app step. Seen on the test env (BCN -> BTC, taker): Request sent, Delaying, Accepted,
+        // Exchanged script lock tx sigs msg, Script coin spend tx valid, Script coin locked, Scriptless coin locked,
+        // Script coin lock released, Script tx redeemed, Delaying, Scriptless tx redeemed, Completed.
+        // "Delaying" also comes between later steps, so stages only move forward (see SwapAdvance).
+        // Refund path (basicswap_util.strBidState): "Script pre-refund tx in chain" -> the script coin's refund tx is
+        // mined, its second lock runs; "Scriptless tx recovered" -> the BCN seller got its BCN back;
+        // "Failed, refunded" (final). "Failed, swiped[, sending mercy|recovering]": the BTC buyer did not refund in
+        // time and the BCN seller took the script coin; the BasicSwap keeps working on it until "recovered",
+        // "mercy unused" or plain "Failed, swiped".
+        static readonly string[] SwapOrder = { "SWAP_OFFER", "SWAP_BID", "SWAP_ALOCK", "SWAP_BLOCK", "SWAP_DONE" };
+        public static string SwapStage(string bidState)
+        {
+            var s = (bidState ?? "").ToLowerInvariant();
+            if (s.Contains("pre-refund") || s.Contains("tx recovered") || s.Contains("sending mercy") || s.Contains("recovering"))
+                return "SWAP_REFUNDING";
+            if (s.Contains("swiped")) return "SWAP_SWIPED";
+            if (s.Contains("failed") || s.Contains("timed-out") || s.Contains("abandoned") || s.Contains("error") || s.Contains("rejected") || s.Contains("expired"))
+                return s.Contains("refunded") ? "SWAP_REFUNDED" : "SWAP_FAILED";
+            if (s == "completed") return "SWAP_DONE";
+            if (s.Contains("scriptless coin locked") || s.Contains("lock released") || s.Contains("tx redeemed")) return "SWAP_BLOCK";
+            if (s.Contains("script coin locked")) return "SWAP_ALOCK";
+            return "SWAP_BID";
+        }
+
+        public static int SwapRank(string st) { return Array.IndexOf(SwapOrder, st); }
+
+        public static bool SwapFinished(string st) { return st == "SWAP_DONE" || st == "SWAP_FAILED" || st == "SWAP_REFUNDED" || st == "SWAP_SWIPED"; }
+
+        // off the normal path: once there, a later "Delaying" must not move the trade back to a step
+        public static bool SwapRefundPath(string st) { return st == "SWAP_REFUNDING" || st == "SWAP_FAILED" || st == "SWAP_REFUNDED" || st == "SWAP_SWIPED"; }
+
+        void SwapAdvance(Dictionary<string, object> t)
+        {
+            // a swiped swap is over for the user, but BasicSwap may still send or use the mercy output: keep reading it
+            var st0 = G(t, "state");
+            if ((SwapFinished(st0) && st0 != "SWAP_SWIPED") || string.IsNullOrEmpty(S.BasicSwapUrl)) return;
+            var bsx = Bsx();
+            if (G(t, "bsx_bid") == null)
+            {
+                // maker: wait for a bid on our BasicSwap offer (auto-accepted by BasicSwap)
+                // follow the earliest bid that is still alive: an earlier one may have been rejected or expired
+                var bids = bsx.BidsForOffer(G(t, "bsx_offer")).OrderBy(x => Json.Long(x, "created_at")).ToList();
+                var b = bids.FirstOrDefault(x => !SwapRefundPath(SwapStage(Json.S(x, "bid_state"))));                if (b == null) return;
+                t["bsx_bid"] = Json.S(b, "bid_id");
+                t["state"] = "SWAP_BID";
+                LogT(t, "bid " + G(t, "bsx_bid").Substring(0, 12) + "… received, BasicSwap accepts it");
+                var tags = Json.List(t, "offer_tags").Cast<object>().Select(x => ((IEnumerable)x).Cast<object>().Select(y => (string)y).ToArray())
+                    .Select(x => x[0] == "s" ? new[] { "s", "in-progress" } : x).ToList();
+                Nostr.Publish(S.Relays, Nostr.MakeEvent(G(t, "nostr_sk"), KOffer, "", tags));
+            }
+            var bid = bsx.Bid(G(t, "bsx_bid"));
+            var bs = Json.S(bid, "bid_state");
+            if (bs != G(t, "bsx_state"))
+            {
+                t["bsx_state"] = bs;
+                var st = SwapStage(bs); var cur = G(t, "state");
+                // steps only move forward; refund/failure states always apply, and nothing leads back from them
+                if (SwapRefundPath(st)) t["state"] = st;
+                else if (!SwapRefundPath(cur) && SwapRank(st) > SwapRank(cur)) t["state"] = t["swap_reached"] = st;
+                LogT(t, "BasicSwap: " + bs);
+            }
+            foreach (var k in new[] { "state_description", "expired_at", "coin_a_lock_refund_tx_est_final", "amt_from", "amt_to", "coin_from", "coin_to", "reverse_bid" })
+                if (bid.ContainsKey(k)) t["bsx_" + k] = bid[k];
+        }
+    }
+}

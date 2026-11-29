@@ -1,0 +1,17 @@
+[
+ {
+  "name": "test-arb1",
+  "nostr": "951532b6f1c15528171812c8a4c29c2dcd559133e89fb4f9d25ad3faf4109acb",
+  "escrow": "59e2c284c01619c96a9cebf9611ae61c6ff3c49f7d4a5e23d88ba179b5b5c8c0"
+ },
+ {
+  "name": "test-arb2",
+  "nostr": "a088375d5507577b0331533e9dfbfca2351cdcfe1e38754eef22d8e756cc0017",
+  "escrow": "7587bb22dc39b2ba795323d797ebca6caa38d5825c3462352a04b3f695947b58"
+ },
+ {
+  "name": "test-arb3",
+  "nostr": "2e5b57be04d880136d0bc65608b52c60a73b7c4c30e311d3c6b0fb6d0b5cff27",
+  "escrow": "1bcb3e30a6c800b16dc9f52927503571f8b155c8900dbeacf6b7de63d5b64b70"
+ }
+]

@@ -1,0 +1,11 @@
+# build output and bundled binaries (they go into the release archive, not the repository)
+gui/dist/
+gui/dist-main/
+gui/obj/
+gui/release/
+gui/node/*.exe
+__pycache__/
+*.pyc
+# local data of test runs
+data/
+*.wallet
