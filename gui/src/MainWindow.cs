@@ -608,6 +608,8 @@ namespace BcnP2P
                 offerRows.Children.Add(box);
             }
             else if (shown.Count == 0 && !relayOk) offersInfo.Text = "⚠ " + L.T("offers.deadrelay");   // not "no offers": nobody answered
+            else if (list.Count == 0 && far > 0 && !showFar)
+                offersInfo.Text = L.F("offers.count2", 0, shown.Count, S.Relays.Count);   // the hidden-offers box below says why
             else if (list.Count == 0)
             {
                 // an empty list says it in the middle and offers the next step, not in small print at the bottom
@@ -621,10 +623,14 @@ namespace BcnP2P
             offersInfo.Visibility = offersInfo.Text == "" ? Visibility.Collapsed : Visibility.Visible;
             if (far > 0)
             {
-                var ft = Wrap(U.T(showFar ? "" : L.F("offers.far", far, FarFactor), 12, "Muted"));
-                var fl = U.ActionLink(L.T(showFar ? "offers.far.hide" : "offers.far.show"), () => { showFar = !showFar; FillOffers(); }, 12);
-                var fr = U.V(4, ft, fl); fr.Margin = new Thickness(16, 12, 16, 4);
-                offerRows.Children.Add(fr);
+                // a box of its own, in reading size: hidden offers must not look like "no offers"
+                var ft = Wrap(U.T("👁 " + L.F("offers.far", far, FarFactor), 15, "Text"));
+                var fl = U.ActionLink(L.T(showFar ? "offers.far.hide" : "offers.far.show"), () => { showFar = !showFar; FillOffers(); }, 15);
+                var fr = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(16, 14, 16, 6), BorderThickness = new Thickness(1),
+                    Child = showFar ? (UIElement)fl : U.V(8, ft, fl) };
+                fr.SetResourceReference(Border.BackgroundProperty, "NavActive"); fr.SetResourceReference(Border.BorderBrushProperty, "Line");
+                // on top of the list, where it is seen without scrolling
+                offerRows.Children.Insert(0, fr);
             }
         }
 
