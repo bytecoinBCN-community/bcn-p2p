@@ -34,7 +34,8 @@ params = {
         "rpcport": 8081,  # bytecoind
         "walletrpcport": 8070,  # walletd of the main swap wallet
         "min_amount": 1 * BCN_COIN,
-        "max_amount": (MAINNET_MAX_BCN or 10**9) * BCN_COIN,
+        # BasicSwap checks amount < max_amount: +1 atomic unit so exactly the cap (20 000 BCN) passes, as in BCN P2P
+        "max_amount": (MAINNET_MAX_BCN or 10**9) * BCN_COIN + 1,
         "address_prefix": 6,
         "subaddress_prefix": 6,  # BCN has no subaddresses
     },
