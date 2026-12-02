@@ -1466,11 +1466,12 @@ namespace BcnP2P
         void HideToast() { toast.Visibility = Visibility.Collapsed; }
 
         // the create form's swap switch depends on the BasicSwap address: rebuild that page
-        void RebuildCreate()
+        void RebuildCreate() { RebuildPage(2, BuildCreate); }
+        void RebuildPage(int i, Func<FrameworkElement> build)
         {
-            var host = (Panel)pages[2].Parent; int idx = host.Children.IndexOf(pages[2]);
-            var fresh = BuildCreate(); fresh.Visibility = pages[2].Visibility;
-            host.Children.RemoveAt(idx); host.Children.Insert(idx, fresh); pages[2] = fresh;
+            var host = (Panel)pages[i].Parent; int idx = host.Children.IndexOf(pages[i]);
+            var fresh = build(); fresh.Visibility = pages[i].Visibility;
+            host.Children.RemoveAt(idx); host.Children.Insert(idx, fresh); pages[i] = fresh;
         }
 
         // "Enable atomic swaps": the BasicSwap of this archive. First time: its setup in its own console window (downloads,
@@ -1495,7 +1496,8 @@ namespace BcnP2P
                         if (err != null) { Toast(err, 15); return; }
                         S.BasicSwapUrl = BsxLocal.Url; Protocols.SwapEnabled = true;
                         try { S.Save(); } catch { }
-                        fSwap = true; SaveOfferFilters(); RebuildCreate(); RenderOfferFilters(); lastOffers = DateTime.MinValue; Refresh();
+                        // the settings page shows the address now (an empty field saved later would turn swaps off again)
+                        fSwap = true; SaveOfferFilters(); RebuildCreate(); RebuildPage(4, BuildSettings); RenderOfferFilters(); lastOffers = DateTime.MinValue; Refresh();
                         Toast(L.T("bsx.ready"), 12);
                     }));
                 });
