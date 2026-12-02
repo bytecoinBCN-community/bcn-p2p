@@ -521,3 +521,6 @@ offers.far = Ocultas: {0} ofertas com preço mais de {1} vezes acima ou abaixo d
 offers.far.show = Mostrá-las
 offers.far.hide = Ocultar ofertas longe do mercado
 create.far = O preço está a mais de {0} vezes do mercado: confira a quantia e o total (um zero a mais?). A maioria não verá esta oferta: ofertas assim ficam ocultas, a menos que sejam mostradas de propósito.
+create.keep.escrow = Não feche o BCN P2P até a negociação terminar: a oferta vale 24 horas, e a aceitação, o depósito e a liberação precisam do app aberto. Mantenha também a BCN Wallet aberta (Permitir BCN P2P) ou o seu walletd rodando.
+create.keep.swap = Não feche o BCN P2P nem a janela do BasicSwap até o swap terminar: cerca de uma hora depois que alguém aceitar a oferta (a oferta vale 24 horas). Se forem fechados, o swap para, e as moedas já bloqueadas só voltam depois do bloqueio de 24 horas.
+pub.done.t = Oferta publicada

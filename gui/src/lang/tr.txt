@@ -521,3 +521,6 @@ offers.far = Gizlendi: fiyatı piyasanın {1} katından fazla üstünde veya alt
 offers.far.show = Göster
 offers.far.hide = Piyasadan uzak ilanları gizle
 create.far = Fiyat piyasadan {0} kattan fazla farklı: tutarı ve ödenecek miktarı kontrol edin (fazladan bir sıfır?). Çoğu kişi bu ilanı görmez: bu tür ilanlar, bilerek gösterilmedikçe gizlenir.
+create.keep.escrow = İşlem bitene kadar BCN P2P'yi kapatmayın: ilan 24 saat geçerlidir; kabul, yatırma ve BCN'nin serbest bırakılması uygulamanın açık olmasını gerektirir. BCN Wallet'ı da açık tutun (BCN P2P'ye izin ver) ya da kendi walletd'niz çalışsın.
+create.keep.swap = Takas bitene kadar BCN P2P'yi ve BasicSwap penceresini kapatmayın: biri ilanı kabul ettikten sonra yaklaşık bir saat (ilan 24 saat geçerlidir). Kapatılırsa takas durur ve kilitlenmiş coinler ancak 24 saatlik kilitten sonra geri döner.
+pub.done.t = İlan yayımlandı

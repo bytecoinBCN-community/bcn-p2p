@@ -1186,6 +1186,8 @@ namespace BcnP2P
             var xaddrBox = U.V(5, U.T(L.T("create.xaddr"), 12, "Muted"), xaddr, xaState, Wrap(U.T(L.T("create.xaddr.hint"), 11, "Muted")));
             xaddr.HorizontalAlignment = HorizontalAlignment.Left; xaddr.FontFamily = U.Mono; xaddr.MaxLength = 512;
             var noteT = U.T(L.T("create.note"), 12, "Muted"); noteT.TextWrapping = TextWrapping.Wrap;
+            // under the centred publish button: what the user must not do until the trade ends
+            var keepT = Wrap(U.T("", 14, "Warn", true)); keepT.TextAlignment = TextAlignment.Center; keepT.MaxWidth = 620; keepT.HorizontalAlignment = HorizontalAlignment.Center;
             RadioButton[] sb, cb = null;
             Action followMarket = null;
             var totalLbl = U.T("", 12, "Muted");
@@ -1194,6 +1196,7 @@ namespace BcnP2P
                 // a swap needs no receive address (BasicSwap uses its own wallets) and only BTC/LTC
                 xaddrBox.Visibility = side == "sell" && proto == "escrow" ? Visibility.Visible : Visibility.Collapsed;
                 noteT.Text = L.T(proto == "swap" ? "create.note.swap" : "create.note") + (proto == "swap" && S.Net == "main" ? "\n\n⚠ " + L.T("swap.main.warn") + " " + SwapLimitText() : "");
+                keepT.Text = "⚠ " + L.T(proto == "swap" ? "create.keep.swap" : "create.keep.escrow");
                 if (cb != null)
                 {
                     for (int i = 0; i < cb.Length; i++)
@@ -1306,14 +1309,15 @@ namespace BcnP2P
                 if (mkLine.Text != "") q += "\n\n" + mkLine.Text;
                 Confirm(L.T("create.confirm.t"), q, () =>
                     Bg(L.T("toast.publish"), () => { selKey = E.CreateOffer(sd, Amounts.Text(am), cn, Amounts.Text(tt), sd == "sell" && pr == "escrow" ? x : null, pr); },
-                       () => { navs[1].IsChecked = true; Toast(L.T("toast.published"), 8); }));
+                       () => { navs[1].IsChecked = true; ShowModal(L.T("pub.done.t"), L.T(pr == "swap" ? "create.keep.swap" : "create.keep.escrow"), null, L.T("btn.ok"), _ => true); }));
             });
-            publish.HorizontalAlignment = HorizontalAlignment.Left;
+            publish.HorizontalAlignment = HorizontalAlignment.Center; publish.MinWidth = 320; publish.Height = 48; publish.FontSize = 16;
+            var publishBox = U.V(12, publish, keepT); publishBox.HorizontalAlignment = HorizontalAlignment.Stretch; publishBox.Margin = new Thickness(0, 10, 0, 0);
             // the amount with its unit, so it is never read as the other coin
             var unit = U.T("BCN", 14, "Muted", true); unit.VerticalAlignment = VerticalAlignment.Center;
             var amountRow = U.H(10, amount, unit); amountRow.HorizontalAlignment = HorizontalAlignment.Left;
             var form = U.V(16, SwapsShown ? U.Labeled(L.T("create.mode"), enableSw == null ? (FrameworkElement)protoSeg : U.V(6, protoSeg, enableSw)) : null, U.Labeled(L.T("create.side"), sideSeg), U.Labeled(L.T("create.amount"), amountRow), availRow, U.Labeled(L.T("create.coin"), coinSeg), totalBox, sumNote, preview, mkLine, xaddrBox,
-                noteT, publish);
+                noteT, publishBox);
             sideSeg.Width = 320; amount.Width = 320; total.Width = 320; xaddr.Width = 520;
             // one column: every control starts under its label (fixed widths were centred before)
             foreach (var c in new FrameworkElement[] { protoSeg, sideSeg, coinSeg }) c.HorizontalAlignment = HorizontalAlignment.Left;

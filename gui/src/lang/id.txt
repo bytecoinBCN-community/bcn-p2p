@@ -521,3 +521,6 @@ offers.far = Disembunyikan: {0} penawaran dengan harga lebih dari {1} kali di at
 offers.far.show = Tampilkan
 offers.far.hide = Sembunyikan penawaran yang jauh dari pasar
 create.far = Harga berbeda lebih dari {0} kali dari pasar: periksa jumlah dan total (kelebihan nol?). Kebanyakan orang tidak akan melihat penawaran ini: penawaran seperti ini disembunyikan kecuali ditampilkan dengan sengaja.
+create.keep.escrow = Jangan tutup BCN P2P sampai transaksi selesai: penawaran berlaku 24 jam, dan pengambilan, setoran, serta pelepasan BCN memerlukan aplikasi tetap berjalan. Biarkan BCN Wallet tetap terbuka juga (Izinkan BCN P2P) atau walletd Anda berjalan.
+create.keep.swap = Jangan tutup BCN P2P dan jendela BasicSwap sampai swap selesai: sekitar satu jam setelah seseorang mengambil penawaran (penawaran berlaku 24 jam). Jika ditutup, swap berhenti, dan koin yang sudah terkunci baru kembali setelah kunci 24 jam.
+pub.done.t = Penawaran diterbitkan

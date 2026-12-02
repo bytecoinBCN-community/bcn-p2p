@@ -521,3 +521,6 @@ offers.far = 已隐藏 {0} 条价格高于或低于市场 {1} 倍以上的报价
 offers.far.show = 显示它们
 offers.far.hide = 隐藏远离市场价的报价
 create.far = 价格与市场价相差超过 {0} 倍：请检查数量和总额（多了一个零？）。大多数人看不到此报价：此类报价默认隐藏，除非用户主动显示。
+create.keep.escrow = 交易完成前请勿关闭 BCN P2P：报价有效期 24 小时，接单、存入和放币都需要应用保持运行。同时请保持 BCN Wallet 打开（允许 BCN P2P）或您的 walletd 运行。
+create.keep.swap = 互换完成前请勿关闭 BCN P2P 和 BasicSwap 窗口：有人接单后约需一小时（报价有效期 24 小时）。若关闭，互换会停止，已锁定的币只能在 24 小时锁定期结束后退回。
+pub.done.t = 报价已发布

@@ -521,3 +521,6 @@ offers.far = Đã ẩn: {0} tin đăng có giá cao hoặc thấp hơn thị tr�
 offers.far.show = Hiện chúng
 offers.far.hide = Ẩn tin đăng xa giá thị trường
 create.far = Giá chênh lệch với thị trường quá {0} lần: hãy kiểm tra số lượng và tổng tiền (thừa một số 0?). Phần lớn mọi người sẽ không thấy tin đăng này: những tin như vậy bị ẩn trừ khi được chủ động hiển thị.
+create.keep.escrow = Đừng đóng BCN P2P cho đến khi giao dịch kết thúc: tin đăng có hiệu lực 24 giờ, và việc nhận, ký quỹ và giải phóng BCN cần ứng dụng đang chạy. Giữ BCN Wallet mở (Cho phép BCN P2P) hoặc walletd của bạn đang chạy.
+create.keep.swap = Đừng đóng BCN P2P và cửa sổ BasicSwap cho đến khi hoán đổi xong: khoảng một giờ sau khi có người nhận tin đăng (tin đăng có hiệu lực 24 giờ). Nếu đóng, hoán đổi sẽ dừng, và coin đã khóa chỉ quay về sau thời hạn khóa 24 giờ.
+pub.done.t = Đã đăng tin
