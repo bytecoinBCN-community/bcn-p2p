@@ -517,3 +517,7 @@ bsx.start.fail = BasicSwap no se inició. Revise su ventana (barra de tareas) e 
 bsx.restart = Iniciar BasicSwap
 bsx.open = Abrir BasicSwap
 bsx.set.hint = BasicSwap de este archivo: http://127.0.0.1:12700. La contraseña del monedero, los saldos y los detalles de los swaps están en el propio BasicSwap.
+offers.far = Ocultas: {0} ofertas con un precio más de {1} veces por encima o por debajo del mercado (seguramente pruebas o errores).
+offers.far.show = Mostrarlas
+offers.far.hide = Ocultar ofertas lejos del mercado
+create.far = El precio está a más de {0} veces del mercado: revise la cantidad y el total (¿un cero de más?). La mayoría no verá esta oferta: estas ofertas se ocultan salvo que se muestren a propósito.

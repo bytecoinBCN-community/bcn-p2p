@@ -517,3 +517,7 @@ bsx.start.fail = BasicSwap başlamadı. Penceresine bakın (görev çubuğu) ve 
 bsx.restart = BasicSwap'i başlat
 bsx.open = BasicSwap'i aç
 bsx.set.hint = Bu arşivdeki BasicSwap: http://127.0.0.1:12700. Cüzdan parolası, bakiyeler ve takas ayrıntıları BasicSwap'in kendisindedir.
+offers.far = Gizlendi: fiyatı piyasanın {1} katından fazla üstünde veya altında olan {0} ilan (büyük olasılıkla test ya da yazım hatası).
+offers.far.show = Göster
+offers.far.hide = Piyasadan uzak ilanları gizle
+create.far = Fiyat piyasadan {0} kattan fazla farklı: tutarı ve ödenecek miktarı kontrol edin (fazladan bir sıfır?). Çoğu kişi bu ilanı görmez: bu tür ilanlar, bilerek gösterilmedikçe gizlenir.

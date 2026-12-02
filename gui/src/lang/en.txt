@@ -517,3 +517,7 @@ bsx.start.fail = BasicSwap did not start. Look at its window (taskbar), then try
 bsx.restart = Start BasicSwap
 bsx.open = Open BasicSwap
 bsx.set.hint = BasicSwap from this archive: http://127.0.0.1:12700. Wallet password, balances and swap details are in BasicSwap itself.
+offers.far = Hidden: {0} offers priced more than {1} times above or below the market (tests or typos, most likely).
+offers.far.show = Show them
+offers.far.hide = Hide offers far from the market
+create.far = The price is more than {0} times away from the market: check the amount and the total (an extra zero?). Most people will not see this offer: such offers are hidden unless shown on purpose.

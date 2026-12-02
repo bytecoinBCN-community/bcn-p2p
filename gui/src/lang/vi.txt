@@ -517,3 +517,7 @@ bsx.start.fail = BasicSwap không khởi động. Xem cửa sổ của nó (than
 bsx.restart = Khởi động BasicSwap
 bsx.open = Mở BasicSwap
 bsx.set.hint = BasicSwap trong gói này: http://127.0.0.1:12700. Mật khẩu ví, số dư và chi tiết hoán đổi nằm trong chính BasicSwap.
+offers.far = Đã ẩn: {0} tin đăng có giá cao hoặc thấp hơn thị trường quá {1} lần (nhiều khả năng là thử nghiệm hoặc gõ nhầm).
+offers.far.show = Hiện chúng
+offers.far.hide = Ẩn tin đăng xa giá thị trường
+create.far = Giá chênh lệch với thị trường quá {0} lần: hãy kiểm tra số lượng và tổng tiền (thừa một số 0?). Phần lớn mọi người sẽ không thấy tin đăng này: những tin như vậy bị ẩn trừ khi được chủ động hiển thị.

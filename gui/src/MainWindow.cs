@@ -530,6 +530,10 @@ namespace BcnP2P
                     && (!SwapsShown || (o.Proto == "swap" ? fSwap : fEscrow)))
                 // buying first, then selling; each from the best price for me (lowest to buy, highest to sell)
                 .OrderBy(o => o.Side == "sell" ? 0 : 1).ThenBy(o => o.Side == "sell" ? PricePerBcn(o) : -PricePerBcn(o)).ToList();
+            // offers more than 10 times away from the market are hidden until asked for (own offers always shown);
+            // without a market price nothing is hidden
+            int far = list.Count(o => !o.Mine && FarOff(OfferDev(o)));
+            if (!showFar) list = list.Where(o => o.Mine || !FarOff(OfferDev(o))).ToList();
             var gray = Color.FromRgb(0x94, 0xA3, 0xB8);
             foreach (var o in list)
             {
@@ -542,7 +546,7 @@ namespace BcnP2P
                 who.VerticalAlignment = VerticalAlignment.Center;
                 var type = U.V(4, Tag(iBuy ? L.T("offers.t.buy") : L.T("offers.t.sell"), iBuy ? BuyColor : SellColor),
                     o.Proto == "swap" ? Tag("⇄ " + L.T("offers.t.swap"), gray) : Tag(L.T("offers.t.escrow"), gray, U.IcShield));
-                UIElement price = U.T(PricePerBcn(o).ToString("0.##########", CultureInfo.InvariantCulture) + " " + o.Coin, 14, "Text", true);
+                UIElement price = U.T(Sig6(PricePerBcn(o)) + " " + o.Coin, 14, "Text", true);
                 var ou = Market.OfferUsdt(market, o.Amount, o.Total, o.Coin);
                 if (ou != null)
                 {
@@ -615,6 +619,13 @@ namespace BcnP2P
             }
             else offersInfo.Text = L.F("offers.count2", list.Count, shown.Count, S.Relays.Count);
             offersInfo.Visibility = offersInfo.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+            if (far > 0)
+            {
+                var ft = Wrap(U.T(showFar ? "" : L.F("offers.far", far, FarFactor), 12, "Muted"));
+                var fl = U.ActionLink(L.T(showFar ? "offers.far.hide" : "offers.far.show"), () => { showFar = !showFar; FillOffers(); }, 12);
+                var fr = U.V(4, ft, fl); fr.Margin = new Thickness(16, 12, 16, 4);
+                offerRows.Children.Add(fr);
+            }
         }
 
         // ============================================================ swap trade panel (EngineSwap.cs)
@@ -691,7 +702,9 @@ namespace BcnP2P
         // ============================================================ BCN market (Market.cs)
         static string DevText(double dev)
         {
-            if (dev > 999) return ">+999%";
+            // past +999% (or −90%) a percentage says nothing: the factor does ("×40 000", "÷100")
+            if (dev >= 900) { var k = 1 + dev / 100; return "×" + Math.Round(k).ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "); }
+            if (dev < -90) { var k = 100 / (100 + dev); return "÷" + (k >= 1e6 ? ">1 000 000" : Math.Round(k).ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")); }
             return (dev >= 0 ? "+" : "−") + Math.Abs(dev).ToString(Math.Abs(dev) >= 100 ? "0" : "0.0", CultureInfo.InvariantCulture) + "%";
         }
 
@@ -792,6 +805,20 @@ namespace BcnP2P
             var name = o.Proto == "escrow" ? L.T("proto.escrow") : o.Proto == "swap" ? L.T("proto.swap") : o.Proto;
             return o.Supported || o.Proto == "swap" ? name : name + " v" + o.Pv + " (" + L.T("proto.unsupported") + ")";
         }
+
+        // a price with 6 significant digits: 0.0244444444 -> 0.0244444
+        static string Sig6(decimal v)
+        {
+            if (v == 0) return "0";
+            int d = 5 - (int)Math.Floor(Math.Log10((double)Math.Abs(v)));
+            return Math.Round(v, Math.Max(0, Math.Min(d, 18))).ToString("0.##################", CultureInfo.InvariantCulture);
+        }
+
+        // more than 10 times above or below the market price: most likely a test or a typo (an extra zero)
+        public const double FarFactor = 10;
+        static bool FarOff(double? dev) { return dev != null && (dev.Value >= (FarFactor - 1) * 100 || dev.Value <= (1 / FarFactor - 1) * 100); }
+        double? OfferDev(Engine.Offer o) { return market == null || !S.ShowMarket ? null : Market.Dev(market, Market.OfferUsdt(market, o.Amount, o.Total, o.Coin)); }
+        bool showFar;
 
         static decimal PricePerBcn(Engine.Offer o)
         {
@@ -1203,6 +1230,7 @@ namespace BcnP2P
                     {
                         mkLine.Text += " " + L.F("create.dev", DevText(dev.Value));
                         if (Math.Abs(dev.Value) >= Market.WarnPct) { mkLine.Text += " " + L.T(side == "sell" && dev.Value < 0 ? "create.devwarn.cheap" : side == "buy" && dev.Value > 0 ? "create.devwarn.dear" : "create.devwarn"); ColorLevel(mkLine, Market.Level(dev)); }
+                        if (FarOff(dev)) mkLine.Text += "\n⚠ " + L.F("create.far", FarFactor);
                     }
                     if (market.Stale) { mkLine.Text += "\n⚠ " + L.F("mk.stale", Ago(market.SourceTime)); mkLine.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); }
                 }

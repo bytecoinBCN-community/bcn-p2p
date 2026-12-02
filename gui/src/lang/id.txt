@@ -517,3 +517,7 @@ bsx.start.fail = BasicSwap tidak berjalan. Lihat jendelanya (taskbar), lalu coba
 bsx.restart = Mulai BasicSwap
 bsx.open = Buka BasicSwap
 bsx.set.hint = BasicSwap dari arsip ini: http://127.0.0.1:12700. Kata sandi dompet, saldo, dan rincian swap ada di BasicSwap itu sendiri.
+offers.far = Disembunyikan: {0} penawaran dengan harga lebih dari {1} kali di atas atau di bawah pasar (kemungkinan uji coba atau salah ketik).
+offers.far.show = Tampilkan
+offers.far.hide = Sembunyikan penawaran yang jauh dari pasar
+create.far = Harga berbeda lebih dari {0} kali dari pasar: periksa jumlah dan total (kelebihan nol?). Kebanyakan orang tidak akan melihat penawaran ini: penawaran seperti ini disembunyikan kecuali ditampilkan dengan sengaja.

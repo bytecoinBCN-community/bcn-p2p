@@ -517,3 +517,7 @@ bsx.start.fail = BasicSwap 未能启动。请查看其窗口（任务栏）后�
 bsx.restart = 启动 BasicSwap
 bsx.open = 打开 BasicSwap
 bsx.set.hint = 本压缩包内的 BasicSwap：http://127.0.0.1:12700。钱包密码、余额和互换详情都在 BasicSwap 中。
+offers.far = 已隐藏 {0} 条价格高于或低于市场 {1} 倍以上的报价（很可能是测试或输入错误）。
+offers.far.show = 显示它们
+offers.far.hide = 隐藏远离市场价的报价
+create.far = 价格与市场价相差超过 {0} 倍：请检查数量和总额（多了一个零？）。大多数人看不到此报价：此类报价默认隐藏，除非用户主动显示。
