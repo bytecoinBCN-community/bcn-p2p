@@ -27,7 +27,7 @@ from basicswap.util import (
     ChainNotSyncedError,
     TemporaryError,
 )
-from basicswap.interface.bcn.chainparams import BCN_COIN
+from basicswap.interface.bcn.chainparams import AMETHYST_PREFIX, BCN_COIN, MAINNET_MIN_CONFIRMATIONS
 from basicswap.interface.bcn.walletd import MAIN, WalletdPool, WalletPasswordError, json_rpc
 
 CHAIN_SYNCED_CACHE_SECONDS: int = 30
@@ -93,6 +93,10 @@ class BCNInterface(XMRInterface):
         self._addr_prefix = self.chainparams_network()["address_prefix"]
         self._subaddr_prefix = self.chainparams_network()["subaddress_prefix"]
         self.blocks_confirmed = coin_settings["blocks_confirmed"]
+        if network == "mainnet" and self.blocks_confirmed < MAINNET_MIN_CONFIRMATIONS:
+            # Few miners: a short reorg could remove a lock that looked confirmed (see README, mainnet)
+            self._log_early = f"BCN blocks_confirmed {self.blocks_confirmed} raised to {MAINNET_MIN_CONFIRMATIONS} on mainnet"
+            self.blocks_confirmed = MAINNET_MIN_CONFIRMATIONS
         self._restore_height = coin_settings.get("restore_height", 0)
         # Used when there is no restore height: the wallet may be created offline
         self._restore_timestamp = coin_settings.get("restore_timestamp", 0)
@@ -111,8 +115,10 @@ class BCNInterface(XMRInterface):
         self._chaininfo_retry_delay = coin_settings.get("chaininforetrydelay", 1)
 
         rpchost = coin_settings.get("rpchost", "127.0.0.1")
+        # rpchost may be a URL of a remote node, e.g. https://node.bytecoin.community (rpcport 443):
+        # walletd takes it as --bytecoind-remote-address and the RPC goes over HTTPS
         self._node = "%s:%d" % (rpchost, coin_settings["rpcport"])
-        self._node_url = "http://" + self._node
+        self._node_url = self._node if "://" in rpchost else "http://" + self._node
         datadir = coin_settings.get("datadir", os.path.expanduser("~/.basicswap/bcn"))
         self._datadir = datadir
         self._pool = WalletdPool(
@@ -125,6 +131,8 @@ class BCNInterface(XMRInterface):
             max_swap_wallets=coin_settings.get("max_swap_wallets", 3),
         )
         self._sent_locks_file = os.path.join(datadir, "sent_lock_txs.json")
+        if getattr(self, "_log_early", None):
+            self._log.warning(self._log_early)
 
     # ------------------------------------------------------------------ node
     def _rpc_node(self, method, params=None, timeout=None):
@@ -320,13 +328,19 @@ class BCNInterface(XMRInterface):
         return self.getMainWalletAddress()
 
     def isValidAddress(self, address: str) -> bool:
-        try:
-            Ks, Kv = xmr_util.decode_address(address, self._addr_prefix)
-            ensure(self.verifyPubkey(Ks), "Invalid spend key")
-            ensure(self.verifyPubkey(Kv), "Invalid view key")
-            return True
-        except Exception as e:
-            self._log.warning(f"Invalid BCN address: {e}")
+        # Legacy ("2...", swap wallets) and, on mainnet, Amethyst ("bcnZ...", BCN Wallet): a user may
+        # withdraw to either. Both carry two curve points after the prefix; walletd sends to both.
+        prefixes = [self._addr_prefix] + ([AMETHYST_PREFIX] if self._network == "mainnet" else [])
+        err = None
+        for prefix in prefixes:
+            try:
+                P1, P2 = xmr_util.decode_address(address, prefix)
+                ensure(self.verifyPubkey(P1), "Invalid spend key")
+                ensure(self.verifyPubkey(P2), "Invalid view key")
+                return True
+            except Exception as e:
+                err = e
+        self._log.warning(f"Invalid BCN address: {err}")
         return False
 
     def isAddressMine(self, address: str) -> bool:

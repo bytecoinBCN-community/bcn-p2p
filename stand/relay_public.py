@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Nostr relay of the public BCN P2P TEST stand: cli/relay.py with limits. Behind nginx (TLS, per-IP limits).
-Keeps only what the app needs (kinds 38383 and 1059) for 7 days, in memory, with a snapshot file.
+Keeps only what the apps need (kinds 38383 and 1059 of BCN P2P, 4859 of BasicSwap) for 7 days, in memory, with a snapshot file.
 Usage: relay_public.py PORT SNAPSHOT"""
 import asyncio, base64, hashlib, json, os, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -11,7 +11,7 @@ MAX_EVENTS, MAX_BYTES, TTL = 20000, 48 * 1024 * 1024, 7 * 86400
 MAX_CONN, MAX_SUBS, MAX_FILTERS, MAX_RESULT = 300, 8, 4, 2000
 RATE, BURST = 3.0, 40                     # messages per second per connection
 IDLE, WBUF = 300, 8 * 1024 * 1024
-KINDS = (38383, 1059)
+KINDS = (38383, 1059, 4859)               # BCN P2P offers, BCN P2P private messages, BasicSwap messages
 
 EVENTS = {}     # id -> (event, received, size)
 SUBS = {}       # writer -> {sub id: filters}

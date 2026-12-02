@@ -1,5 +1,5 @@
 diff --git a/src/Core/WalletLegacy.cpp b/src/Core/WalletLegacy.cpp
-index 0d8467e..cc26ba5 100644
+index 0d8467e..332d9e1 100644
 --- a/src/Core/WalletLegacy.cpp
 +++ b/src/Core/WalletLegacy.cpp
 @@ -203,7 +203,8 @@ WalletLegacy::WalletLegacy(const Currency &currency, logging::ILogger &log, cons

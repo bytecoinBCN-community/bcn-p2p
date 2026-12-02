@@ -39,6 +39,7 @@ Two of the three key parts move the coins: the arbitrator alone can never take t
 | `stand/` | the public test stand (testnet node, faucet, relay, arbitrators) and the main-network relay/arbitrator setup |
 | `basicswap-bcn/` | BCN for BasicSwap: atomic swaps BCN ↔ BTC/LTC (tested on testnet only, not in the main build yet) |
 | `poc/` | the first proof of concept of the escrow |
+| `docs/` | user handbook in the 8 site languages (`p2p-handbook-<lang>.html`, screenshots in `img/<lang>/`): history of trustless exchange, comparison with other P2P exchanges, a first trade step by step; `build-pdf.ps1 -Langs <lang>` builds the PDF |
 | `SPEC.md` | the protocol |
 
 Tests and how they were run are described in `gui/README.md` and `basicswap-bcn/README.md`.

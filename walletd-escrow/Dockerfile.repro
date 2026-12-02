@@ -1,0 +1,40 @@
+# Reproducible Linux x86_64 build of bytecoind + walletd + bcn-escrow (bytecoin 3.5.1 + bcn-p2p patches 0001, 0002)
+# for BasicSwap (bytecoin-3.5.1-p2-linux64.tar.gz) and the BCN P2P console.
+#
+# Pinned so that anyone gets the same bytes:
+#   - the Ubuntu 24.04 image by digest;
+#   - every package from the Ubuntu snapshot archive of one date (apt --snapshot);
+#   - fixed paths (/src), SOURCE_DATE_EPOCH, and the GNU build id made from the inputs only.
+#
+# Build context: ./bytecoin (bcndev v3.5.1 + 0001-Build-on-Ubuntu-24.04 + bcn-p2p 0001 + 0002) and ./lmdb.
+#   docker build --no-cache -f Dockerfile.repro -t bytecoin:p2-repro BUILD
+#   then copy /out/* out of the image and compare sha256 with the release.
+FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS build
+ARG SNAPSHOT=20261201T000000Z
+ENV SOURCE_DATE_EPOCH=1764547200 DEBIAN_FRONTEND=noninteractive TZ=UTC LC_ALL=C
+# The snapshot archive is HTTPS only and the bare image has no CA certificates (installing them first would pull
+# newer libraries than the snapshot). TLS peer checks are off for that fetch only: apt still checks every index and
+# package against the Ubuntu archive GPG keys, which is what protects the content.
+ARG APTX="-o Acquire::https::Verify-Peer=false -o Acquire::https::Verify-Host=false"
+RUN apt-get ${APTX} update --snapshot ${SNAPSHOT} \
+    && apt-get ${APTX} install -y --no-install-recommends --snapshot ${SNAPSHOT} \
+        build-essential cmake libboost-dev libssl-dev libudev-dev \
+    && dpkg-query -W -f '${Package} ${Version}\n' | sort > /packages.txt \
+    && rm -rf /var/lib/apt/lists/*
+# CMakeLists looks for OpenSSL in ../openssl/{include,libssl.a,libcrypto.a}: the distro's static OpenSSL 3
+RUN A=$(gcc -print-multiarch) && mkdir -p /src/openssl/include \
+    && ln -s /usr/include/openssl /src/openssl/include/openssl \
+    && ln -s /usr/include/$A/openssl/opensslconf.h /src/openssl/include/opensslconf.h \
+    && ln -s /usr/lib/$A/libssl.a /src/openssl/libssl.a && ln -s /usr/lib/$A/libcrypto.a /src/openssl/libcrypto.a
+COPY lmdb /src/lmdb
+COPY bytecoin /src/bytecoin
+ARG JOBS=3
+WORKDIR /src/bytecoin/build
+RUN cmake -DCMAKE_C_FLAGS="-ffile-prefix-map=/src=." -DCMAKE_CXX_FLAGS="-ffile-prefix-map=/src=." .. \
+    && make -j${JOBS} bytecoind walletd bcn-escrow minerd \
+    && strip ../bin/bytecoind ../bin/walletd ../bin/bcn-escrow ../bin/minerd \
+    && mkdir /out && cp ../bin/bytecoind ../bin/walletd ../bin/bcn-escrow ../bin/minerd /packages.txt /out/ \
+    && cd /out && sha256sum bytecoind walletd bcn-escrow minerd > SHA256SUMS
+
+FROM scratch
+COPY --from=build /out /out

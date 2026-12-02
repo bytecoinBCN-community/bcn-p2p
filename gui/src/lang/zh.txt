@@ -503,3 +503,6 @@ offers.f.reset = 只显示互换，而 {0} 没有互换：显示所有币种
 offers.needbsx = 需要 BasicSwap
 offers.empty.f = 没有符合筛选条件的挂单。
 offers.count2 = 显示：{0} / {1} · 中继：{2}
+offers.loading.hint = 通常只需几秒。如果更久，说明中继响应慢或网络连接较弱。
+swap.main.warn = 主网上的原子互换仍是实验性的：BasicSwap 中的 BCN 部分尚未经过独立审查。请只用小额，并在互换完成前保持 BasicSwap 运行。
+swap.limit = 互换：目前每次最多 {0} BCN，24 小时内最多 {1} 次。

@@ -9,3 +9,5 @@ __pycache__/
 # local data of test runs
 data/
 *.wallet
+basicswap-bcn/win-build/
+basicswap-bcn/winpkg/release/

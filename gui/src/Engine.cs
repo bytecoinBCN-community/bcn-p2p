@@ -630,6 +630,20 @@ namespace BcnP2P
             if (n >= MainMaxPerDay) throw new Exception("over the limit: at most " + MainMaxPerDay + " trades in 24 hours on the main network for now");
         }
 
+        // Atomic swaps on the main network, community test: tighter than escrow trades (they count there too).
+        public const decimal SwapMaxBcn = 20000m;
+        public const int SwapMaxPerDay = 20;
+        void CheckSwapLimits(string amount)
+        {
+            CheckMainLimits(amount);
+            if (S.Net != "main") return;
+            var a = Amounts.Parse(amount, "BCN");
+            if (a != null && a.Value > SwapMaxBcn) throw new Exception("over the swap limit: at most " + SwapMaxBcn.ToString(CultureInfo.InvariantCulture) + " BCN per swap on the main network for now");
+            long since = Nostr.Now() - 86400;
+            int n = Trades().Count(t => G(t, "role") != "arbiter" && G(t, "proto") == "swap" && Json.Long(t, "created") > since);
+            if (n >= SwapMaxPerDay) throw new Exception("over the swap limit: at most " + SwapMaxPerDay + " swaps in 24 hours on the main network for now");
+        }
+
         Dictionary<string, object> FullSecret(Dictionary<string, object> t)
         {
             return Esc("sum-secrets", Share(t, "SB"), Share(t, "SA"), Share(t, "BA"));

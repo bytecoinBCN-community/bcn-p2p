@@ -1,4 +1,4 @@
-BCN P2P 0.1.0 - pertukaran BCN antarpengguna, versi EKSPERIMENTAL (hanya jumlah kecil)
+BCN P2P 0.1.1 - pertukaran BCN antarpengguna, versi EKSPERIMENTAL (hanya jumlah kecil)
 
 KOIN SUNGGUHAN. Skema escrow belum ditinjau oleh kriptografer independen. Gunakan hanya jumlah yang siap Anda tanggung jika hilang.
 Batas untuk saat ini: maksimal 50 000 BCN per transaksi dan 50 transaksi dalam 24 jam (aplikasi dan arbiter sama-sama memeriksanya).
@@ -21,7 +21,10 @@ Jumlah terkecil tergantung koin lainnya (jumlah terkecil yang bisa dikirim jarin
 - Kunci dan transaksi ada di folder "data"; rahasianya tidak dienkripsi. Cadangkan; jangan pernah dibagikan.
 - Aplikasi terhubung ke node.bytecoin.community, p2p.bytecoin.community (relai pesan), serta HitBTC dan CoinGecko
   untuk kurs BCN (Pengaturan -> Kurs BCN untuk mematikannya).
-- Versi ini belum memiliki swap atomik.
+- Swap atomik BCN <-> BTC/LTC (eksperimental, uji komunitas): tanpa arbiter, tetapi perlu BasicSwap sendiri dengan
+  modul BCN (BasicSwap-BCN-0.1.0-win64.zip di halaman GitHub yang sama; Prepare.cmd sekali, lalu Start.cmd).
+  Isi http://127.0.0.1:12700 di Pengaturan -> BasicSwap. Batas: 20 000 BCN per swap, 20 swap dalam 24 jam.
+  Satu swap memakan sekitar satu jam (20 konfirmasi BCN); biarkan BasicSwap berjalan sampai selesai.
 
 walletd.exe dan bcn-escrow.exe: Bytecoin 3.5.1 (https://github.com/bcndev/bytecoin, LGPL-3.0) dengan patch di
 source-patches. Teks lisensi ada di licenses. Kode: https://github.com/bytecoinBCN-community/bcn-p2p

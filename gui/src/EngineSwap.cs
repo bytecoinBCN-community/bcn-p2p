@@ -109,7 +109,7 @@ namespace BcnP2P
             // Selling BCN, BasicSwap's rate is BTC (or LTC) per BCN: below 1 satoshi at market (~6.6e-10 BTC,
             // Nov 2026). Stock BasicSwap rounds it to 0 and refuses the bids; BasicSwap with BCN from
             // basicswap-bcn includes rate_precision.py, which checks bids by amounts instead (see Unpatched below).
-            CheckMainLimits(amount);
+            CheckSwapLimits(amount);
             var bsx = Bsx();
             // sell BCN: BasicSwap offer BCN -> coin; buy BCN: coin -> BCN
             int lockBlocks = TestHook("BCNP2P_SWAP_LOCK_BLOCKS");
@@ -133,7 +133,7 @@ namespace BcnP2P
         string TakeSwap(Offer o)
         {
             if (string.IsNullOrEmpty(o.Bsx)) throw new Exception("swap offer without a BasicSwap offer id");
-            CheckMainLimits(o.Amount);
+            CheckSwapLimits(o.Amount);
             var bsx = Bsx();
             var bo = bsx.Offer(o.Bsx);
             if (bo == null) throw new Exception("your BasicSwap has not received this offer yet; try again in a minute");

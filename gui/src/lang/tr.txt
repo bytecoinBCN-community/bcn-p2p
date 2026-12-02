@@ -503,3 +503,6 @@ offers.f.reset = Yalnızca takaslar gösteriliyor ve {0} için yok: tüm coinler
 offers.needbsx = BasicSwap gerekli
 offers.empty.f = Filtreye uyan ilan yok.
 offers.count2 = Gösterilen: {0} / {1} · röle: {2}
+offers.loading.hint = Genellikle birkaç saniye sürer. Daha uzun sürerse röle yavaştır ya da internet bağlantısı zayıftır.
+swap.main.warn = Ana ağda atomik takas deneyseldir: BasicSwap'in BCN kısmı bağımsız olarak incelenmedi. Yalnızca küçük tutarlar; takas bitene kadar BasicSwap'i açık tutun.
+swap.limit = Takaslar: şimdilik takas başına en fazla {0} BCN ve 24 saatte {1} takas.

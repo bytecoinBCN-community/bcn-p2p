@@ -1,4 +1,4 @@
-BCN P2P 0.1.0 - 点对点 BCN 交易，实验版本（仅限小额）
+BCN P2P 0.1.1 - 点对点 BCN 交易，实验版本（仅限小额）
 
 真实币种。托管方案尚未经过独立密码学专家审查。请只使用您能承受损失的金额。
 当前限额：每笔交易最多 50 000 BCN，24 小时内最多 50 笔交易（应用和仲裁员都会检查）。
@@ -21,7 +21,10 @@ BCN P2P 0.1.0 - 点对点 BCN 交易，实验版本（仅限小额）
 - 密钥和交易保存在 "data" 文件夹中，其中的机密未加密。请备份，切勿分享。
 - 应用会连接 node.bytecoin.community、p2p.bytecoin.community（消息中继），并连接 HitBTC 和 CoinGecko 获取 BCN 汇率
   （设置 -> BCN 汇率 可关闭）。
-- 此版本暂不支持原子互换。
+- BCN <-> BTC/LTC 原子互换（实验性，社区测试）：无需仲裁人，但需要自己运行带 BCN 模块的 BasicSwap
+  （同一 GitHub 页面上的 BasicSwap-BCN-0.1.0-win64.zip；先运行一次 Prepare.cmd，之后运行 Start.cmd）。
+  在 设置 -> BasicSwap 中填写 http://127.0.0.1:12700。限额：每次最多 20 000 BCN，24 小时内最多 20 次。
+  一次互换约需一小时（20 个 BCN 确认）；在完成前请保持 BasicSwap 运行。
 
 walletd.exe 和 bcn-escrow.exe：Bytecoin 3.5.1（https://github.com/bcndev/bytecoin，LGPL-3.0），附 source-patches 中的补丁。
 许可证文本见 licenses 文件夹。源代码：https://github.com/bytecoinBCN-community/bcn-p2p

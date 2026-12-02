@@ -13,12 +13,12 @@ using System.Windows.Markup;
 [assembly: AssemblyDescription("Peer-to-peer exchange BCN <-> other crypto: 2-of-3 escrow with an elected arbitrator, Nostr relays, no fee")]
 [assembly: AssemblyCompany("Bytecoin Community")]
 [assembly: AssemblyCopyright("Bytecoin Community, LGPL-3.0")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyFileVersion("0.1.1.0")]
 #if MAINNET
-[assembly: AssemblyInformationalVersion("0.1.0-main")]
+[assembly: AssemblyInformationalVersion("0.1.1-main")]
 #else
-[assembly: AssemblyInformationalVersion("0.1.0-test")]
+[assembly: AssemblyInformationalVersion("0.1.1-test")]
 #endif
 
 namespace BcnP2P
@@ -26,9 +26,9 @@ namespace BcnP2P
     public static class App
     {
 #if MAINNET
-        public const string Version = "0.1.0-main";
+        public const string Version = "0.1.1-main";
 #else
-        public const string Version = "0.1.0-test";
+        public const string Version = "0.1.1-test";
 #endif
         public const string SiteUrl = "https://bytecoin.community";
 

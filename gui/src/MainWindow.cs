@@ -30,7 +30,8 @@ namespace BcnP2P
         // offers shown: what the user can do (buy BCN = others' sell offers, sell BCN = others' buy offers) and how (escrow, swap)
         bool fBuy = true, fSell = true, fEscrow = true, fSwap = true;
         // swaps are not offered on the main network yet (tested on testnet only): no swap offers, filter or create mode there
-        static bool SwapsShown { get { return !Settings.MainOnly; } }
+        // On the main network swaps show only for a user who set up an own BasicSwap (Settings): nobody meets them by chance
+        static bool SwapsShown { get { return !Settings.MainOnly || Protocols.SwapEnabled; } }
         StackPanel offerRows; TextBlock offersInfo;
         Border aside0, aside1; StackPanel tradeList;
         string selKey;
@@ -75,6 +76,7 @@ namespace BcnP2P
                 // BCNP2P_PAGE=<n> opens page n (0 offers, 1 my trades, 2 create, 3 profile, 4 settings, 5 wallet)
                 int pageNo;
                 if (int.TryParse(Environment.GetEnvironmentVariable("BCNP2P_PAGE"), out pageNo) && pageNo >= 0 && pageNo < navs.Length) navs[pageNo].IsChecked = true;
+                Diag("window shown, " + E.Trades().Count + " trades, " + S.Relays.Count + " relays");
                 Refresh(); StartLoop();
                 // BCNP2P_SHOT=<png> renders the window to a file after the first sync and exits (docs screenshots)
                 var shot = Environment.GetEnvironmentVariable("BCNP2P_SHOT");
@@ -119,17 +121,35 @@ namespace BcnP2P
                         if (S.Relays.Count > 0 && File.Exists(Path.Combine(S.BinDir, "bcn-escrow.exe")))
                         {
                             EnsureEscrowKey();
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
                             using (Watchdog.Watch("sync", TimeSpan.FromMinutes(15), S.DataDir, m => Dispatcher.BeginInvoke(new Action(() => Toast(L.T("err.stuck"), 30)))))
                                 E.Sync();
-                            if ((DateTime.Now - lastOffers).TotalSeconds > 20) { offers = E.Offers(); lastOffers = DateTime.Now; relayOk = Nostr.LastAnswered > 0; }   // green only when a relay really answered
+                            Diag("sync " + sw.ElapsedMilliseconds + " ms");
                         }
                     }
-                    catch (Exception ex) { relayOk = false; Dispatcher.BeginInvoke(new Action(() => Toast(ex.Message))); }
+                    catch (Exception ex) { Diag("sync error: " + ex.Message); Dispatcher.BeginInvoke(new Action(() => Toast(ex.Message))); }
                     Dispatcher.BeginInvoke(new Action(() => { Refresh(false); if (updCreate != null) updCreate(); }));
                     Thread.Sleep(6000);
                 }
             }) { IsBackground = true };
             th.Start();
+            // offers on their own thread: they used to wait for the whole trade sync (escrow wallets, every message of
+            // 30 days), which on some profiles took two minutes after the start with an empty list on screen
+            var ot = new Thread(() =>
+            {
+                while (true)
+                {
+                    if (S.Relays.Count > 0 && (DateTime.Now - lastOffers).TotalSeconds > 20)
+                    {
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        try { offers = E.Offers(); lastOffers = DateTime.Now; relayOk = Nostr.LastAnswered > 0; Diag("offers " + offers.Count + " in " + sw.ElapsedMilliseconds + " ms"); }   // green only when a relay really answered
+                        catch (Exception ex) { relayOk = false; lastOffers = DateTime.Now; Diag("offers error after " + sw.ElapsedMilliseconds + " ms: " + ex.Message); }
+                        Dispatcher.BeginInvoke(new Action(() => Refresh(false)));
+                    }
+                    Thread.Sleep(1000);
+                }
+            }) { IsBackground = true };
+            ot.Start();
             // the wallet on its own thread: an unreachable relay must not hold up the balance
             var wt = new Thread(() =>
             {
@@ -167,6 +187,21 @@ namespace BcnP2P
             mt.Start();
         }
 
+        // data\startup.log: how long the first sync and offers took (the first 10 minutes of a run only), to see where
+        // a slow start goes on the user's own computer; nothing secret is written
+        static readonly DateTime started = DateTime.Now;
+        void Diag(string what)
+        {
+            if ((DateTime.Now - started).TotalMinutes > 10) return;
+            try
+            {
+                var f = Path.Combine(S.DataDir, "startup.log");
+                if (File.Exists(f) && new FileInfo(f).Length > 64 * 1024) File.Delete(f);
+                File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " +" + (int)(DateTime.Now - started).TotalSeconds + "s " + what + "\r\n");
+            }
+            catch { }
+        }
+
         void EnsureEscrowKey()
         {
             if (!string.IsNullOrEmpty(S.EscrowSk)) return;
@@ -175,8 +210,10 @@ namespace BcnP2P
 
         // Runs an engine operation off the UI thread; errors go to a toast.
         // errors a user can meet in an ordinary trade, in the UI language; called on a background thread
+        static string SwapLimitText() { return L.F("swap.limit", Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.SwapMaxPerDay); }
         string Explain(string err)
         {
+            if (err.Contains("over the swap limit:")) return SwapLimitText();
             if (err.Contains("one payout per day to one address")) { var p = Pending(); return L.T("tw.err.day") + (p > 0 ? " " + L.F("bal.pending", Engine.Bcn(p)) : ""); }
             var pend = System.Text.RegularExpressions.Regex.Match(err, @"escrow has no spendable BCN yet \(pending ([0-9.]+)\)");
             if (pend.Success) return pend.Groups[1].Value == "0" ? L.T("claim.none") : L.F("claim.wait", pend.Groups[1].Value);
@@ -553,7 +590,17 @@ namespace BcnP2P
                 offerRows.Children.Add(line);
             }
             if (S.Relays.Count == 0) offersInfo.Text = L.T("offers.norelay");
-            else if (shown.Count == 0 && lastOffers == DateTime.MinValue) offersInfo.Text = L.T("offers.loading");
+            else if (shown.Count == 0 && lastOffers == DateTime.MinValue)
+            {
+                // the first answer of the relays: said in the middle, with a moving bar, not in small print at the bottom
+                offersInfo.Text = "";
+                var lt = Wrap(U.T(L.T("offers.loading"), 15, "Text", true)); lt.TextAlignment = TextAlignment.Center;
+                var bar = new ProgressBar { IsIndeterminate = true, Height = 4, Width = 260, Margin = new Thickness(0, 14, 0, 0), BorderThickness = new Thickness(0) };
+                bar.SetResourceReference(Control.ForegroundProperty, "Accent"); bar.SetResourceReference(Control.BackgroundProperty, "Line");
+                var hint = Wrap(U.T(L.T("offers.loading.hint"), 12, "Muted")); hint.TextAlignment = TextAlignment.Center; hint.Margin = new Thickness(0, 12, 0, 0);
+                var box = U.V(0, lt, bar, hint); box.Margin = new Thickness(24, 90, 24, 24); box.HorizontalAlignment = HorizontalAlignment.Center; box.MaxWidth = 420;
+                offerRows.Children.Add(box);
+            }
             else if (shown.Count == 0 && !relayOk) offersInfo.Text = "⚠ " + L.T("offers.deadrelay");   // not "no offers": nobody answered
             else if (list.Count == 0)
             {
@@ -1111,7 +1158,7 @@ namespace BcnP2P
             {
                 // a swap needs no receive address (BasicSwap uses its own wallets) and only BTC/LTC
                 xaddrBox.Visibility = side == "sell" && proto == "escrow" ? Visibility.Visible : Visibility.Collapsed;
-                noteT.Text = L.T(proto == "swap" ? "create.note.swap" : "create.note");
+                noteT.Text = L.T(proto == "swap" ? "create.note.swap" : "create.note") + (proto == "swap" && S.Net == "main" ? "\n\n⚠ " + L.T("swap.main.warn") + " " + SwapLimitText() : "");
                 if (cb != null)
                 {
                     for (int i = 0; i < cb.Length; i++)

@@ -3,7 +3,16 @@
 # Bytecoin (BCN) for BasicSwap. bcn-p2p, TEST VERSION.
 # Distributed under the MIT software license.
 
+import os
+
 BCN_COIN = 10**8
+# Amethyst addresses ("bcnZ...", what BCN Wallet creates): prefix 572238, payload spend point S + Sv.
+# Swap wallets stay legacy; Amethyst is accepted only where a user's own address is typed (withdrawals).
+AMETHYST_PREFIX = 572238
+# Main network, first trial: at most this much BCN per offer (env BCN_MAINNET_MAX_BCN, 0 = no limit).
+MAINNET_MAX_BCN = int(os.getenv("BCN_MAINNET_MAX_BCN", 20000))
+# Main network: at least this many BCN confirmations before a coin B lock counts (low hashrate, see README).
+MAINNET_MIN_CONFIRMATIONS = 20
 
 
 params = {
@@ -25,7 +34,7 @@ params = {
         "rpcport": 8081,  # bytecoind
         "walletrpcport": 8070,  # walletd of the main swap wallet
         "min_amount": 1 * BCN_COIN,
-        "max_amount": 10**9 * BCN_COIN,
+        "max_amount": (MAINNET_MAX_BCN or 10**9) * BCN_COIN,
         "address_prefix": 6,
         "subaddress_prefix": 6,  # BCN has no subaddresses
     },

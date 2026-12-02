@@ -503,3 +503,6 @@ offers.f.reset = Solo se muestran swaps y no hay para {0}: se muestran todas las
 offers.needbsx = Requiere BasicSwap
 offers.empty.f = Ninguna oferta coincide con el filtro.
 offers.count2 = Mostradas: {0} de {1} · relés: {2}
+offers.loading.hint = Suele tardar unos segundos. Si tarda más, el relé va lento o la conexión a internet es débil.
+swap.main.warn = Los swaps atómicos en la red principal son experimentales: la parte de BCN en BasicSwap no ha tenido revisión independiente. Solo sumas pequeñas, y mantenga BasicSwap en marcha hasta que termine el swap.
+swap.limit = Swaps: por ahora como máximo {0} BCN por swap y {1} swaps en 24 horas.

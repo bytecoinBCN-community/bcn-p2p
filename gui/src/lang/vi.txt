@@ -503,3 +503,6 @@ offers.f.reset = Chỉ hiện hoán đổi và không có cho {0}: hiện tất 
 offers.needbsx = Cần BasicSwap
 offers.empty.f = Không có tin nào khớp bộ lọc.
 offers.count2 = Đang hiện: {0} / {1} · relay: {2}
+offers.loading.hint = Thường chỉ vài giây. Nếu lâu hơn, relay đang chậm hoặc kết nối internet yếu.
+swap.main.warn = Hoán đổi nguyên tử trên mạng chính còn thử nghiệm: phần BCN của BasicSwap chưa được xem xét độc lập. Chỉ dùng số tiền nhỏ và giữ BasicSwap chạy cho đến khi hoán đổi xong.
+swap.limit = Hoán đổi: hiện tại tối đa {0} BCN mỗi lần và {1} lần trong 24 giờ.

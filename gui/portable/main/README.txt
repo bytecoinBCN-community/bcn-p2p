@@ -1,4 +1,4 @@
-BCN P2P 0.1.0 - peer-to-peer BCN exchange, EXPERIMENTAL (small sums only)
+BCN P2P 0.1.1 - peer-to-peer BCN exchange, EXPERIMENTAL (small sums only)
 Other languages: README.es.txt, README.id.txt, README.pt.txt, README.tr.txt, README.uk.txt, README.vi.txt, README.zh.txt
 
 REAL COINS. The escrow scheme has not yet been reviewed by an independent cryptographer. Use only sums you can lose.
@@ -22,7 +22,10 @@ The smallest sum depends on the other coin (the least its network can send); the
 - Keys and trades are in the "data" folder; its secrets are not encrypted. Back it up; never share it.
 - The app connects to node.bytecoin.community, p2p.bytecoin.community (the message relay), and to HitBTC and
   CoinGecko for the BCN rate (Settings -> BCN rate turns this off).
-- Atomic swaps are not in this version yet.
+- Atomic swaps BCN <-> BTC/LTC (experimental, community test): no arbitrator, but you need your own BasicSwap with
+  the BCN module (BasicSwap-BCN-0.1.0-win64.zip on the same GitHub page; run Prepare.cmd once, then Start.cmd).
+  Enter http://127.0.0.1:12700 in Settings -> BasicSwap. Limits: 20 000 BCN per swap, 20 swaps in 24 hours.
+  A swap takes about an hour (20 BCN confirmations); keep BasicSwap running until it ends.
 
 walletd.exe and bcn-escrow.exe: Bytecoin 3.5.1 (https://github.com/bcndev/bytecoin, LGPL-3.0) with the patches in
 source-patches. Licence texts are in licenses. Source: https://github.com/bytecoinBCN-community/bcn-p2p

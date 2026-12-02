@@ -31,7 +31,15 @@ BCN_RELEASE_URL = os.getenv("BCN_RELEASE_URL", "")
 # sha256 of the release archives, by file name
 # (Linux x86_64 only for now; BasicSwap runs on Windows through WSL or Docker.)
 BCN_RELEASE_HASHES = {
-    "bytecoin-3.5.1-p2-linux64.tar.gz": "5320503eb37e11f4398564b69eb0a255561d07cd204a0584dff57d4b0931bbf2",
+    # reproducible build: bcn-p2p/walletd-escrow/Dockerfile.repro + mkrel-repro.sh (two no-cache builds identical, 02.12.2026)
+    "bytecoin-3.5.1-p2-linux64.tar.gz": "1a699ad92d85db6c07eb766077c4b1ddd5ff494afb1b721eaffc48d674c62afc",
+    # Windows x64 (mingw-w64, ../walletd-escrow/Dockerfile.win): TEST build of 22.11.2026, not yet reproducible
+    "bytecoin-3.5.1-p2-win64.zip": "c7e739596326a5eaf391f51b0ae084510cbcd094c1e5dd7c3875b36fa97182b8",
+    # 3.5.1-p3, the community core release (bytecoin-noble/p3): p2 + prune + Copper messages + transaction.extra +
+    # message policy; both reproducible (two no-cache builds identical, 02.12.2026). Swap suites passed on it
+    # (BTC 8/8, LTC 14/14), win64 ran natively. Select with BCN_VERSION_TAG=-p3.
+    "bytecoin-3.5.1-p3-linux64.tar.gz": "0a3ce1123362011caa6c547c15fb0dc6663ea2e27fb16fa50d439993065a8474",
+    "bytecoin-3.5.1-p3-win64.zip": "7b3eece6db6daf7b3f9662f2a8d11505c1bbb1e78b785a1b13466e73255d8dd0",
 }
 
 BCN_RPC_HOST = os.getenv("BCN_RPC_HOST", "127.0.0.1")
@@ -39,6 +47,10 @@ BCN_RPC_HOST = os.getenv("BCN_RPC_HOST", "127.0.0.1")
 BCN_RPC_PORT = int(os.getenv("BCN_RPC_PORT", 38081))
 BCN_P2P_PORT = int(os.getenv("BCN_P2P_PORT", 38080))
 BCN_WALLET_RPC_PORT = int(os.getenv("BCN_WALLET_RPC_PORT", 38070))
+# A remote node instead of an own bytecoind (no 40 GB chain), e.g. https://node.bytecoin.community:443.
+# Trust: the swap wallets see the chain through that node, so it must be a node you trust (your own, or the
+# community node for small sums). Set it for basicswap-prepare: BCN_REMOTE_NODE=https://host:port
+BCN_REMOTE_NODE = os.getenv("BCN_REMOTE_NODE", "")
 # No BCN wallet was ever derived from a BasicSwap seed before this coin was added,
 # so new and restored wallets only need to scan from here (1 Nov 2026 UTC).
 DEFAULT_BCN_RESTORE_TIMESTAMP = int(
@@ -99,11 +111,16 @@ def startBytecoind(coin_settings: dict, chain: str, daemon_cls):
 class BCNPrepare(CoinPrepareModule):
     def getConfigSegment(self, ctx: PrepareContext) -> dict:
         datadir = os.getenv("BCN_DATA_DIR", os.path.join(ctx.data_dir, self.name))
+        remote = None
+        if BCN_REMOTE_NODE:
+            scheme, rest = BCN_REMOTE_NODE.split("://", 1) if "://" in BCN_REMOTE_NODE else ("http", BCN_REMOTE_NODE)
+            host, _, port = rest.rstrip("/").rpartition(":")
+            remote = (scheme + "://" + host, int(port))
         return {
             "connection_type": "rpc",
-            "manage_daemon": ctx.should_manage_daemon("BCN"),
-            "rpchost": BCN_RPC_HOST,
-            "rpcport": BCN_RPC_PORT + ctx.port_offset,
+            "manage_daemon": False if remote else ctx.should_manage_daemon("BCN"),
+            "rpchost": remote[0] if remote else BCN_RPC_HOST,
+            "rpcport": remote[1] if remote else BCN_RPC_PORT + ctx.port_offset,
             "p2pport": BCN_P2P_PORT + ctx.port_offset,
             # The main swap wallet's walletd; swap wallets get free ports.
             # walletd listens on 127.0.0.1 only; BasicSwap requires the auth fields.
@@ -124,11 +141,13 @@ class BCNPrepare(CoinPrepareModule):
         }
 
     def _release_filename(self, ctx: PrepareContext) -> str:
+        if "win64" in ctx.bin_arch:
+            return f"bytecoin-{self.version}{self.version_tag}-win64.zip"
         return f"bytecoin-{self.version}{self.version_tag}-linux64.tar.gz"
 
     def downloadCore(self, ctx, bin_dir, signing_key_name, extra_opts) -> tuple:
-        if "x86_64-linux" not in ctx.bin_arch:
-            raise ValueError(f"No Bytecoin build for {ctx.bin_arch} yet (Linux x86_64 only)")
+        if "x86_64-linux" not in ctx.bin_arch and "win64" not in ctx.bin_arch:
+            raise ValueError(f"No Bytecoin build for {ctx.bin_arch} yet (Linux x86_64 and Windows x64 only)")
         release_filename = self._release_filename(ctx)
         release_path = os.path.join(bin_dir, release_filename)
         if not os.path.exists(release_path):
@@ -158,6 +177,9 @@ class BCNPrepare(CoinPrepareModule):
 
     def prepareDataDir(self, ctx, settings, chain, extra_opts) -> None:
         core_settings = settings["chainclients"][self.name]
+        if chain == "mainnet":
+            # Few miners: wait longer before a coin B lock counts (bcn.py enforces it too)
+            core_settings["blocks_confirmed"] = max(core_settings.get("blocks_confirmed", 0), 20)
         for sub in ("", "node", "wallets"):
             os.makedirs(os.path.join(core_settings["datadir"], sub), exist_ok=True)
 
@@ -168,8 +190,8 @@ class BCNPrepare(CoinPrepareModule):
 
     def getPostInitWarning(self, ctx: PrepareContext) -> str | None:
         return (
-            "NOTE - Bytecoin support is a TEST VERSION (bcn-p2p): not reviewed, "
-            "do not use on mainnet with real funds."
+            "NOTE - Bytecoin support is EXPERIMENTAL (bcn-p2p): not independently reviewed. "
+            "On mainnet use small sums only (offers are capped at BCN_MAINNET_MAX_BCN, 20 000 BCN by default)."
         )
 
 

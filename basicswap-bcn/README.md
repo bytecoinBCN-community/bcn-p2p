@@ -252,6 +252,83 @@ rounded to whole satoshi. Selling BCN for BTC at market was impossible; buying B
 - BasicSwap's own unit tests on the patched code (`test_other`, `test_multibid`, `test_bidplanner`, `test_batch_lock`,
   `test_offer_tracking`): 289 passed.
 
+## Mainnet preparation (02.12.2026)
+
+- **Confirmations.** On mainnet a coin B (BCN) lock counts after at least 20 confirmations (`MAINNET_MIN_CONFIRMATIONS`;
+  prepare writes 20, `bcn.py` raises a lower setting): few miners, and a short reorg happened on 13.11.2026.
+- **Withdrawals to Amethyst addresses.** `isValidAddress` accepts legacy (prefix 6, swap wallets) and, on mainnet,
+  Amethyst addresses (prefix 572238, "bcnZ…", what BCN Wallet creates). Before, a user could not withdraw to them.
+- **Cap.** Mainnet offers at most 20 000 BCN (`BCN_MAINNET_MAX_BCN`, 0 = no cap), as swaps in the BCN P2P app (community test from 02.12.2026: 20 000 BCN per swap, 20 swaps a day).
+- **Remote node.** `BCN_REMOTE_NODE=https://node.bytecoin.community:443` at prepare: no own bytecoind (≈ 40 GB). The swap
+  wallets then see the chain through that node, so it must be trusted (own node, or the community node for small sums).
+- **Reproducible release.** `../walletd-escrow/Dockerfile.repro` pins the Ubuntu 24.04 image by digest and every package
+  to the Ubuntu snapshot of 2026-12-01; two no-cache builds gave identical bytecoind, walletd, bcn-escrow and minerd.
+  `../walletd-escrow/mkrel-repro.sh` packs them with fixed times, owners and modes:
+  `bytecoin-3.5.1-p2-linux64.tar.gz` sha256 `1a699ad92d85db6c07eb766077c4b1ddd5ff494afb1b721eaffc48d674c62afc`
+  (pinned in `core.py`; the same under umask 022 and 077). The earlier test archive (`5320503e…`) could not be rebuilt
+  from the recipe: its build pulled whatever package versions were current.
+- **Patch 0002 fixed.** The published patch had LF line endings where `WalletLegacy.cpp` has CRLF and did not apply to a
+  clean tree; regenerated from the tree (`../walletd-escrow/0002-…patch`, old copy `.bak-lf`).
+- Tests 02.12.2026 on 166: mainnet checks (`bcn_mainnet_check.py`: confirmations, remote node over HTTPS, both address
+  kinds, cap) ALL OK; full swap suite `test_bcn.py` **8 passed** (15 min), and again **8 passed** (16 min) with the
+  reproducible binaries (`BCN_BINDIR` = the Dockerfile.repro output).
+
+## BCN ↔ LTC (02.12.2026)
+
+`tests/test_bcn_ltc.py` (copy next to `test_bcn.py`): the six adaptor-signature paths with Litecoin regtest as coin A —
+success both ways, both refunded both ways, swipe both ways — **6 passed**, and the inherited BTC tests again (14 passed,
+33 min). The first run timed out in 3 tests although both sides completed seconds later: the side that finishes second
+waits for 10 BCN blocks; the LTC class now waits longer (`extra_wait_time`, own success path).
+
+## Native Windows (02.12.2026, Hyper-V VM, Windows 11)
+
+BasicSwap 0.19.2 + this module ran on Windows without WSL/Docker, mainnet, BCN through the community node, LTC light
+(Electrum): both synced, Particl syncing. What it took, i.e. what a Windows package must bring:
+- **Python 3.13** (python.org, signed by the PSF).
+- **coincurve** of BasicSwap (`basicswap_v0.4`, with libsecp256k1 extensions) has no Windows wheel and compiles only with
+  MSVC (Visual Studio Build Tools, ≈ 6 GB). Built once: `coincurve-21.0.4-cp313-cp313-win_amd64.whl`
+  sha256 `0ce006e5592fdd14300ec143d9c2e81ec9111d8142d485538ed60c454fd3584c` — a package ships this, users need no compiler.
+- **GnuPG** (gnupg.org `gnupg-w32`, signed by g10 Code): prepare checks the Particl and Litecoin releases with `gpg`.
+- **BCN binaries for Windows**: `core.py` now takes `bytecoin-3.5.1-p2-win64.zip` (bytecoind.exe + walletd.exe) on
+  win64 — the test build of 22.11.2026 (sha256 `c7e73959…82b8`), not yet reproducible like the Linux one.
+- **SIGHUP**: `basicswap/bin/run.py` registered it unconditionally, so basicswap-run stopped at start on Windows
+  (AttributeError) — a BasicSwap bug, fixed by `windows_compat.py` (upstream report needs the user's OK).
+- **Certificates**: Python does not fetch missing Windows root certificates; downloads from GitHub failed until the sites
+  were opened once with PowerShell, and the price sources (CoinGecko, Kraken, …) failed. Fix, checked in the VM:
+  `pip install certifi` and start BasicSwap with `SSL_CERT_FILE=<venv>\Lib\site-packages\certifi\cacert.pem`
+  (no code change); CoinGecko answered 200 with it, `CERTIFICATE_VERIFY_FAILED` without. A package ships certifi and
+  sets the variable in its start script.
+- **bytecoin 3.5.1-p3 win64** (reproducible, sha256 `7b3eece6…8dd0`) ran in the VM: bytecoind.exe synced 18 569 blocks in
+  2 min from 2 peers; walletd.exe created an amethyst wallet and an escrow wallet (keys from bcn-escrow.exe keygen) and
+  both followed the community node to the top block. Candidate to replace the p2 test build above.
+- Prepare could not stop `particld.exe` in time (120 s) — no process left behind, but to be looked at.
+
+## First mainnet swap attempt, 02.12.2026 (166 ↔ Windows VM, Nostr only, Particl unsynced on both)
+
+0.01 LTC (VM, offer) ↔ 500 BCN (166, bid), `lockhrs=3`. Offer, bid (multi-part), accept and the key/signature exchange
+all went over our relay; the VM locked the LTC (`530f79c5…0e80`). Then 166 refused to lock the BCN:
+`refund timelock too close: 10675 < 10800`. BasicSwap sends coin B only while the coin A refund timelock has at least
+`max(sc_lock_release_min_margin, sc_lock_spend_min_margin)` (1 h) + the confirm allowance of coin B left; with 20 BCN
+confirmations that is 3 h, so a 3 h lock can never pass with BCN as coin B. The LTC goes back to the VM through the
+refund path after the timelock (both nodes keep running). **Use at least 6 h (default 24 h) for BCN offers**; to do:
+refuse or warn at offer time when the lock is shorter than the coin B margin.
+
+## First mainnet swap, 02.12.2026: completed
+
+Same setup, `lockhrs=24`: offer 0.01 LTC (VM) ↔ 500 BCN (166) over Nostr only, Particl unsynced (0 blocks in the VM).
+LTC locked 14:44, BCN locked `c2d65044…e703` (166, 12:44 UTC), 20 BCN confirmations, LTC redeemed by 166, BCN redeemed
+by the VM: both sides "Completed" ≈ 1 h 30 min after the bid. The VM received 499.99842 BCN (500 minus the BCN fee),
+166 received the 0.01 LTC. So a BasicSwap node needs particld running, not synced, to swap BCN over Nostr.
+
+## Windows package (winpkg/, 02.12.2026)
+
+`winpkg/build-pkg.ps1` makes a portable `BasicSwap-BCN-<ver>-win64.zip` (≈ 45 MB): Python 3.13 with BasicSwap 0.19.2 +
+this module + coincurve/certifi/python-gnupg, GnuPG (portable), bytecoin-3.5.1-p3-win64.zip, and `Prepare.cmd` /
+`Start.cmd` / `env.cmd` (data in `%LOCALAPPDATA%\BasicSwap-BCN`, BCN via the community node, BTC and LTC light,
+Nostr relay `wss://p2p.bytecoin.community/relay`, `SSL_CERT_FILE` = certifi). Checked from a clean folder in the VM:
+prepare downloaded Bitcoin Core 31.1 (signature checked), took Particl/Litecoin, matched the p3 pin, added Nostr; Start
+brought BTC, LTC and BCN to 100 % and the relay connected; no certificate errors.
+
 ## Not done yet
 
 - Propose `0001-rate-precision.patch` to BasicSwap (needs the user's OK; it publishes code under the project's name).
