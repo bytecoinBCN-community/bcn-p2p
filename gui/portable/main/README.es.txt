@@ -21,10 +21,11 @@ La suma mínima depende de la otra moneda (lo mínimo que su red puede enviar); 
 - Las claves y operaciones están en la carpeta "data"; sus secretos no están cifrados. Haga una copia; no la comparta nunca.
 - La app se conecta a node.bytecoin.community, p2p.bytecoin.community (el relé de mensajes) y a HitBTC y CoinGecko
   para el precio de BCN (Ajustes -> Cotización de BCN lo desactiva).
-- Swaps atómicos BCN <-> BTC/LTC (experimental, prueba de la comunidad): sin árbitro, pero necesita su propio BasicSwap
-  con el módulo BCN (BasicSwap-BCN-0.1.0-win64.zip en la misma página de GitHub; Prepare.cmd una vez, luego Start.cmd).
-  Indique http://127.0.0.1:12700 en Ajustes -> BasicSwap. Límites: 20 000 BCN por swap, 20 swaps en 24 horas.
-  Un swap tarda cerca de una hora (20 confirmaciones de BCN); mantenga BasicSwap en marcha hasta que termine.
+- Swaps atómicos BCN <-> BTC/LTC (experimental, prueba de la comunidad): sin árbitro. BasicSwap viene en este archivo
+  (carpeta basicswap): Crear oferta -> Activar swaps atómicos. La primera vez una ventana lo configura (descarga
+  Particl, Litecoin y Bitcoin Core, unos 150 MB) y muestra una FRASE DE RECUPERACIÓN: anótela. Luego funciona en su
+  propia ventana minimizada; manténgala abierta mientras haya swaps. Límites: 20 000 BCN por swap, 20 swaps en
+  24 horas. Un swap tarda cerca de una hora (20 confirmaciones de BCN).
 
 walletd.exe y bcn-escrow.exe: Bytecoin 3.5.1 (https://github.com/bcndev/bytecoin, LGPL-3.0) con los parches de
 source-patches. Los textos de las licencias están en licenses. Código: https://github.com/bytecoinBCN-community/bcn-p2p

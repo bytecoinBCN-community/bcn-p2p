@@ -16,7 +16,10 @@
   keep 50 000 / 50; swaps count there too), shown under the swap warning when creating an offer (8 languages).
   basicswap-bcn caps mainnet offers at 20 000 BCN by default and knows the bytecoin 3.5.1-p3 archives.
 - First mainnet BCN ↔ LTC swap completed 02.12.2026 (0.01 LTC ↔ 500 BCN, over Nostr, Particl unsynced).
-- BasicSwap for Windows: portable package `BasicSwap-BCN-0.1.0-win64.zip` (basicswap-bcn/winpkg).
+- One archive: BasicSwap with the BCN module is inside (`basicswap\`, built by basicswap-bcn/winpkg, Bytecoin 3.5.1-p2).
+  *Create offer → Enable atomic swaps* sets it up in its own window (Particl/Litecoin/Bitcoin Core downloads, recovery
+  phrase) and starts it minimized; it starts with the app afterwards. Swaps are visible on the main network even before
+  that (greyed, with the enable link); the banner shows the swap limits. Engine commands `bsx-status`, `bsx-start`.
 - Relay `wss://p2p.bytecoin.community/relay` (`stand/relay_public.py`) also keeps BasicSwap messages (Nostr kind 4859),
   so BasicSwap nodes can use it as their Nostr network; deployed 02.12.2026. Checked: an LTC → BCN offer and its
   revoke passed between two BasicSwap nodes over it while their Particl nodes were not synced.

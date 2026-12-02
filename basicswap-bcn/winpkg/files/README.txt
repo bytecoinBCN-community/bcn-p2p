@@ -3,7 +3,8 @@ BasicSwap with Bytecoin (BCN) for Windows - TEST VERSION for the community test
 
 Atomic swaps BCN <-> LTC and BCN <-> BTC without an exchange and without an arbitrator:
 BasicSwap (by the Particl team, basicswap.org) with the Bytecoin module of bcn-p2p.
-Works with the BCN P2P app (Settings - BasicSwap address) or on its own in the browser.
+Inside the BCN P2P archive the app sets it up and starts it itself (Enable atomic swaps);
+the scripts here are for running it on its own in the browser.
 
 EXPERIMENTAL. The BCN part has not been independently reviewed. Small sums only:
 the community test allows at most 20 000 BCN per swap and 20 swaps in 24 hours.
@@ -37,9 +38,9 @@ How it connects
 Inside
 - python\   Python 3.13 with BasicSwap 0.19.2 + the BCN module + coincurve, certifi, python-gnupg
 - gnupg\    GnuPG for Windows (portable)
-- bcn\      bytecoin-3.5.1-p3-win64.zip, the community core release (reproducible build;
-            sha256 7b3eece6db6daf7b3f9662f2a8d11505c1bbb1e78b785a1b13466e73255d8dd0)
-- Prepare.cmd, Start.cmd, env.cmd (settings: data folder, node, relay)
+- bcn\      bytecoin-3.5.1-p2-win64.zip: Bytecoin 3.5.1 with the bcn-p2p walletd patches (test build of 22.11.2026,
+            not reproducible yet; sha256 c7e739596326a5eaf391f51b0ae084510cbcd094c1e5dd7c3875b36fa97182b8)
+- Prepare.cmd, Start.cmd, env.cmd (settings: data folder, node, relay), Run.cmd (used by BCN P2P)
 
 Source and help: https://github.com/bytecoinBCN-community/bcn-p2p (basicswap-bcn).
 BasicSwap: MIT licence (LICENSE-BasicSwap.txt). GnuPG: GPL v3. Python: PSF licence.

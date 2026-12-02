@@ -21,10 +21,11 @@ Số tiền nhỏ nhất tùy coin còn lại (mức nhỏ nhất mạng của n
 - Khóa và giao dịch nằm trong thư mục "data"; bí mật không được mã hóa. Hãy sao lưu; đừng bao giờ chia sẻ.
 - Ứng dụng kết nối tới node.bytecoin.community, p2p.bytecoin.community (relay tin nhắn), và HitBTC, CoinGecko để lấy
   tỷ giá BCN (Cài đặt -> Tỷ giá BCN để tắt).
-- Hoán đổi nguyên tử BCN <-> BTC/LTC (thử nghiệm, cộng đồng kiểm thử): không cần trọng tài, nhưng cần BasicSwap riêng
-  có mô-đun BCN (BasicSwap-BCN-0.1.0-win64.zip trên cùng trang GitHub; chạy Prepare.cmd một lần, sau đó Start.cmd).
-  Nhập http://127.0.0.1:12700 vào Cài đặt -> BasicSwap. Giới hạn: 20 000 BCN mỗi lần, 20 lần trong 24 giờ.
-  Một lần hoán đổi mất khoảng một giờ (20 xác nhận BCN); giữ BasicSwap chạy cho đến khi xong.
+- Hoán đổi nguyên tử BCN <-> BTC/LTC (thử nghiệm, cộng đồng kiểm thử): không cần trọng tài. BasicSwap có sẵn trong
+  gói này (thư mục basicswap): Tạo tin đăng -> Bật hoán đổi nguyên tử. Lần đầu một cửa sổ sẽ cài đặt (tải Particl,
+  Litecoin và Bitcoin Core, khoảng 150 MB) và hiển thị CỤM TỪ KHÔI PHỤC: hãy ghi lại. Sau đó nó chạy trong cửa sổ
+  thu nhỏ riêng; giữ nó mở khi đang hoán đổi. Giới hạn: 20 000 BCN mỗi lần, 20 lần trong 24 giờ.
+  Một lần hoán đổi mất khoảng một giờ (20 xác nhận BCN).
 
 walletd.exe và bcn-escrow.exe: Bytecoin 3.5.1 (https://github.com/bcndev/bytecoin, LGPL-3.0) với các bản vá trong
 source-patches. Văn bản giấy phép nằm trong licenses. Mã nguồn: https://github.com/bytecoinBCN-community/bcn-p2p

@@ -11,3 +11,4 @@ data/
 *.wallet
 basicswap-bcn/win-build/
 basicswap-bcn/winpkg/release/
+gui/basicswap-pkg/

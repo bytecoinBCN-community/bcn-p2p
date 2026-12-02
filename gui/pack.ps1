@@ -17,7 +17,15 @@ else { Copy-Item "$root\portable\README.txt" "$d\README.txt" }
 [IO.File]::WriteAllText("$d\data\portable.txt", "This folder makes the app portable: settings, keys, trades$(if (-not $Main) { ' and the test wallet' }) are kept here.`r`n")
 Copy-Item "$root\..\..\bcn-wallet-gui\LICENSE", "$root\..\..\bcn-wallet-gui\COPYING" "$d\licenses"
 Copy-Item "$root\..\walletd-escrow\*.patch", "$root\..\walletd-escrow\Dockerfile.win", "$root\..\walletd-escrow\README.md" "$d\source-patches"
-$bad = Get-ChildItem $d -Recurse -File | Where-Object { $_.Name -match 'settings\.json|\.wallet|mnemonic|seen\.json' }
+# -Main: atomic swaps in the same archive: the BasicSwap package of basicswap-bcn/winpkg (unpacked into basicswap-pkg\
+# from BasicSwap-BCN-<ver>-win64.zip); the app sets it up and starts it (src\BsxLocal.cs). Data stays in %LOCALAPPDATA%.
+if ($Main) {
+    $bsx = Get-ChildItem "$root\basicswap-pkg" -Directory -Filter "BasicSwap-BCN-*-win64" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $bsx) { throw "basicswap-pkg\BasicSwap-BCN-*-win64 missing: unpack the package built by basicswap-bcn\winpkg\build-pkg.ps1" }
+    & robocopy $bsx.FullName "$d\basicswap" /E /NFL /NDL /NJH /NJS /NP | Out-Null; if ($LASTEXITCODE -ge 8) { throw "copy of BasicSwap failed" }
+    if (Get-ChildItem "$d\basicswap" -Recurse -File | Where-Object { $_.Name -match '^basicswap\.json$|\.wallet$|^wallet\.dat$|\.log$' }) { throw "data files in the BasicSwap package" }
+}
+$bad = Get-ChildItem $d -Recurse -File | Where-Object { $_.FullName -notlike "$d\basicswap\*" -and $_.Name -match 'settings\.json|\.wallet|mnemonic|seen\.json' }
 if ($bad) { throw "private files in the package: $($bad.FullName)" }
 $zip = "$rel\$name.zip"; if (Test-Path $zip) { Remove-Item $zip }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem

@@ -6,9 +6,9 @@ rem GnuPG from this package (portable mode), checks the Particl, Litecoin and Bi
 set "PATH=%~dp0gnupg\bin;%PATH%"
 rem Python on Windows does not fetch missing root certificates; use the bundled ones (certifi)
 set "SSL_CERT_FILE=%~dp0python\Lib\site-packages\certifi\cacert.pem"
-rem BCN: community node instead of an own 40 GB bytecoind, release 3.5.1-p3 (sha256 pinned in the code)
+rem BCN: community node instead of an own 40 GB bytecoind, release 3.5.1-p2 (sha256 pinned in the code)
 set "BCN_REMOTE_NODE=https://node.bytecoin.community:443"
-set "BCN_VERSION_TAG=-p3"
+set "BCN_VERSION_TAG=-p2"
 rem Offers and swap messages over the community Nostr relay
 set "NOSTR_RELAYS=wss://p2p.bytecoin.community/relay"
 set "PYTHONNOUSERSITE=1"

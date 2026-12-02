@@ -21,10 +21,11 @@ Jumlah terkecil tergantung koin lainnya (jumlah terkecil yang bisa dikirim jarin
 - Kunci dan transaksi ada di folder "data"; rahasianya tidak dienkripsi. Cadangkan; jangan pernah dibagikan.
 - Aplikasi terhubung ke node.bytecoin.community, p2p.bytecoin.community (relai pesan), serta HitBTC dan CoinGecko
   untuk kurs BCN (Pengaturan -> Kurs BCN untuk mematikannya).
-- Swap atomik BCN <-> BTC/LTC (eksperimental, uji komunitas): tanpa arbiter, tetapi perlu BasicSwap sendiri dengan
-  modul BCN (BasicSwap-BCN-0.1.0-win64.zip di halaman GitHub yang sama; Prepare.cmd sekali, lalu Start.cmd).
-  Isi http://127.0.0.1:12700 di Pengaturan -> BasicSwap. Batas: 20 000 BCN per swap, 20 swap dalam 24 jam.
-  Satu swap memakan sekitar satu jam (20 konfirmasi BCN); biarkan BasicSwap berjalan sampai selesai.
+- Swap atomik BCN <-> BTC/LTC (eksperimental, uji komunitas): tanpa arbiter. BasicSwap ada di arsip ini (folder
+  basicswap): Buat penawaran -> Aktifkan swap atomik. Pertama kali sebuah jendela menyiapkannya (mengunduh Particl,
+  Litecoin, dan Bitcoin Core, sekitar 150 MB) dan menampilkan FRASA PEMULIHAN: catat. Lalu berjalan di jendelanya
+  sendiri yang diperkecil; biarkan terbuka selama swap berjalan. Batas: 20 000 BCN per swap, 20 swap dalam 24 jam.
+  Satu swap sekitar satu jam (20 konfirmasi BCN).
 
 walletd.exe dan bcn-escrow.exe: Bytecoin 3.5.1 (https://github.com/bcndev/bytecoin, LGPL-3.0) dengan patch di
 source-patches. Teks lisensi ada di licenses. Kode: https://github.com/bytecoinBCN-community/bcn-p2p

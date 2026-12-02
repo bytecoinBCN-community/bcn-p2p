@@ -5,14 +5,15 @@
 #             wheel built for it (../win-build) and certifi; the basicswap package itself is taken from -Src
 #   -Src      a BasicSwap 0.19.2 checkout (gets the BCN module, rate precision and the Windows fixes here)
 #   -Gpg      a GnuPG for Windows install (gnupg.org gnupg-w32), copied in portable mode
-#   -BcnZip   bytecoin-3.5.1-p3-win64.zip (sha256 checked against the pin in basicswap/interface/bcn/core.py)
+#   -BcnZip   bytecoin-3.5.1-p2-win64.zip (or -p3; sha256 checked against the pin in basicswap/interface/bcn/core.py,
+#             and env.cmd's BCN_VERSION_TAG must name the same release)
 # Writes <Out>\BasicSwap-BCN-<Version>-win64\ and <Out>\BasicSwap-BCN-<Version>-win64.zip + .sha256.
 param(
     [string]$Python = "C:\bsx\python",
     [string]$SitePkgs = "C:\bsx\venv\Lib\site-packages",
     [string]$Src = "C:\bsx\basicswap",
     [string]$Gpg = "C:\Program Files\GnuPG",
-    [string]$BcnZip = "C:\pkgbuild\in\bytecoin-3.5.1-p3-win64.zip",
+    [string]$BcnZip = "C:\pkgbuild\in\bytecoin-3.5.1-p2-win64.zip",
     [string]$Module = "C:\pkgbuild\in\basicswap-bcn",
     [string]$Out = "C:\pkgbuild\out",
     [string]$Version = "0.1.0"
@@ -29,7 +30,9 @@ Remove-Item -Recurse -Force $pkg, $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $pkg, $work | Out-Null
 
 # 0. the BCN release: hash must match the pin
-$pin = (Select-String -Path "$Module\basicswap\interface\bcn\core.py" -Pattern '"bytecoin-3\.5\.1-p3-win64\.zip": "([0-9a-f]{64})"').Matches[0].Groups[1].Value
+$zn = [regex]::Escape((Split-Path $BcnZip -Leaf))
+$pin = (Select-String -Path "$Module\basicswap\interface\bcn\core.py" -Pattern ("`"" + $zn + "`": `"([0-9a-f]{64})`"")).Matches[0].Groups[1].Value
+if ((Get-Content "$PSScriptRoot\files\env.cmd" -Raw) -notmatch [regex]::Escape("BCN_VERSION_TAG=" + ((Split-Path $BcnZip -Leaf) -replace '^bytecoin-3\.5\.1|-win64\.zip$', ''))) { throw "env.cmd BCN_VERSION_TAG does not match $BcnZip" }
 $h = (Get-FileHash $BcnZip -Algorithm SHA256).Hash.ToLower()
 if ($h -ne $pin) { throw "bytecoin zip sha256 $h does not match the pin $pin" }
 
@@ -66,7 +69,7 @@ Remove-Item $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $pkg -DestinationPath $zip -CompressionLevel Optimal
 $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$zh  $name.zip" | Set-Content "$zip.sha256" -Encoding ascii
-"basicswap $v, $g, bytecoin p3 $($h.Substring(0,12))..."
+"basicswap $v, $g, $(Split-Path $BcnZip -Leaf) $($h.Substring(0,12))..."
 "package: $zip"
 "size MB: {0:N1}" -f ((Get-Item $zip).Length / 1MB)
 "sha256: $zh"

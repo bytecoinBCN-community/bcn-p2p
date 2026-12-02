@@ -31,7 +31,7 @@ namespace BcnP2P
         bool fBuy = true, fSell = true, fEscrow = true, fSwap = true;
         // swaps are not offered on the main network yet (tested on testnet only): no swap offers, filter or create mode there
         // On the main network swaps show only for a user who set up an own BasicSwap (Settings): nobody meets them by chance
-        static bool SwapsShown { get { return !Settings.MainOnly || Protocols.SwapEnabled; } }
+        static bool SwapsShown { get { return !Settings.MainOnly || Protocols.SwapEnabled || BsxLocal.Available; } }
         StackPanel offerRows; TextBlock offersInfo;
         Border aside0, aside1; StackPanel tradeList;
         string selKey;
@@ -66,6 +66,8 @@ namespace BcnP2P
             PreviewKeyDown += (a, e) => { if (e.Key == Key.Escape && overlay.Visibility == Visibility.Visible) CloseModal(); };
             E.Log += (k, msg) => Dispatcher.BeginInvoke(new Action(() => { if (k != "" && selKey == null) selKey = k; }));
             E.Chat += (k, msg) => Dispatcher.BeginInvoke(new Action(() => Toast(L.T("toast.chat") + " " + msg)));
+            // swaps through the BasicSwap of this archive: started with the app once turned on (its own minimized window)
+            if (BsxLocal.InUse(S) && BsxLocal.Prepared) ThreadPool.QueueUserWorkItem(_ => { try { BsxLocal.Start(); } catch { } });
             Loaded += (a, b) =>
             {
                 // test/screenshot hook: BCNP2P_OPEN=<trade key> opens "My trades" with that trade selected
@@ -286,7 +288,7 @@ namespace BcnP2P
             body.Children.Add(BuildNav());
             var host = new Grid();
             // the test network is said all the time, not only by a small badge: its coins are worthless, real ones must not be sent
-            var bannerT = Wrap(U.T("⚠ " + (Settings.MainOnly ? L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay) : L.T("banner.test")), 12, "Warn", true));
+            var bannerT = Wrap(U.T("⚠ " + (Settings.MainOnly ? L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay) + (SwapsShown ? " " + SwapLimitText() : "") : L.T("banner.test")), 12, "Warn", true));
             netBanner = new Border { Padding = new Thickness(28, 7, 24, 7), BorderThickness = new Thickness(0, 0, 0, 1), Child = bannerT, Visibility = S.Net == "main" && !Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible };
             netBanner.SetResourceReference(Border.BackgroundProperty, "WarnBg"); netBanner.SetResourceReference(Border.BorderBrushProperty, "Line");
             // a clock off from the network's: trading would fail in odd ways, so it is said on every page
@@ -561,7 +563,7 @@ namespace BcnP2P
                 if (!o.Mine && o.Proto == "swap" && !Protocols.SwapEnabled)
                 {
                     // a swap needs the user's own BasicSwap: the button says so and leads to the setting
-                    btn = U.Btn(L.T("offers.needbsx"), "Secondary", (a, b) => navs[4].IsChecked = true);
+                    btn = U.Btn(L.T(BsxLocal.Available ? "bsx.enable" : "offers.needbsx"), "Secondary", (a, b) => EnableSwaps());
                     btn.Height = 34; btn.FontSize = 12; btn.Padding = new Thickness(6, 0, 6, 0); btn.ToolTip = L.T("proto.swap.off.tip");
                 }
                 else if (!o.Mine && !o.Supported)
@@ -1215,6 +1217,7 @@ namespace BcnP2P
                 new[] { "escrow", "swap" }, "escrow", v => { proto = v; upd(); }, out pb);
             pb[1].IsEnabled = Protocols.SwapEnabled; pb[1].ToolTip = L.T(Protocols.SwapEnabled ? "proto.swap.on.tip" : "proto.swap.off.tip");
             ToolTipService.SetShowOnDisabled(pb[1], true);
+            var enableSw = !Protocols.SwapEnabled && BsxLocal.Available ? U.ActionLink("⇄ " + L.T("bsx.enable"), EnableSwaps, 13) : null;
             // "Market price": fills the total from the amount and the reference price. After that it follows the amount and the
             // coin until the user types a total. A rate refresh never changes it, so it cannot jump before publishing.
             xaddr.TextChanged += (a, b) => upd();
@@ -1275,7 +1278,7 @@ namespace BcnP2P
             // the amount with its unit, so it is never read as the other coin
             var unit = U.T("BCN", 14, "Muted", true); unit.VerticalAlignment = VerticalAlignment.Center;
             var amountRow = U.H(10, amount, unit); amountRow.HorizontalAlignment = HorizontalAlignment.Left;
-            var form = U.V(16, SwapsShown ? U.Labeled(L.T("create.mode"), protoSeg) : null, U.Labeled(L.T("create.side"), sideSeg), U.Labeled(L.T("create.amount"), amountRow), availRow, U.Labeled(L.T("create.coin"), coinSeg), totalBox, sumNote, preview, mkLine, xaddrBox,
+            var form = U.V(16, SwapsShown ? U.Labeled(L.T("create.mode"), enableSw == null ? (FrameworkElement)protoSeg : U.V(6, protoSeg, enableSw)) : null, U.Labeled(L.T("create.side"), sideSeg), U.Labeled(L.T("create.amount"), amountRow), availRow, U.Labeled(L.T("create.coin"), coinSeg), totalBox, sumNote, preview, mkLine, xaddrBox,
                 noteT, publish);
             sideSeg.Width = 320; amount.Width = 320; total.Width = 320; xaddr.Width = 520;
             // one column: every control starts under its label (fixed widths were centred before)
@@ -1363,10 +1366,7 @@ namespace BcnP2P
                 S.Walletd = walletd.Text.Trim(); S.Node = node.Text.Trim(); S.BinDir = bin.Text.Trim(); S.ArbitersFile = arbs.Text.Trim();
                 S.BasicSwapUrl = bsxF.Text.Trim(); Protocols.SwapEnabled = S.BasicSwapUrl != "";
                 S.Save(); lastOffers = DateTime.MinValue; Toast(L.T("set.saved"), 4);
-                // the create form's swap switch depends on the BasicSwap address: rebuild that page
-                var host = (Panel)pages[2].Parent; int idx = host.Children.IndexOf(pages[2]);
-                var fresh = BuildCreate(); fresh.Visibility = Visibility.Collapsed;
-                host.Children.RemoveAt(idx); host.Children.Insert(idx, fresh); pages[2] = fresh;
+                RebuildCreate();
             });
             var test = U.Btn(L.T("set.check"), "Secondary", (a, b) =>
             {
@@ -1395,7 +1395,9 @@ namespace BcnP2P
             var form = U.V(16, U.Labeled(L.T("set.theme"), theme), U.Labeled(L.T("set.market"), mk, L.T("set.market.hint")), U.Labeled(L.T("set.lang"), lang), Settings.MainOnly ? null : U.Labeled(L.T("set.net"), net, L.T("set.net.hint")),
                 U.Labeled(L.T("set.relays"), relays, L.T("set.relays.hint")), U.Labeled(L.T("set.walletd"), walletd, L.T("set.walletd.hint")),
                 U.Labeled(L.T("set.node"), node), U.Labeled(L.T("set.bin"), bin, L.T("set.bin.hint")), U.Labeled(L.T("set.arbs"), arbs, L.T("set.arbs.hint")),
-                U.Labeled(L.T("set.bsx"), bsxF, L.T("set.bsx.hint")),
+                U.Labeled(L.T("set.bsx"), BsxLocal.Available ? (FrameworkElement)U.V(6, bsxF, U.H(14,
+                    U.ActionLink(L.T(BsxLocal.InUse(S) ? "bsx.restart" : "bsx.enable"), EnableSwaps, 13),
+                    U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(BsxLocal.Url), 13))) : bsxF, L.T(BsxLocal.Available ? "bsx.set.hint" : "set.bsx.hint")),
                 U.H(10, save, test), check, U.T(L.F("set.version", App.Version, S.DataDir), 11, "Muted"));
             if (TestWallet.Wanted(S)) form.Children.Insert(0, U.Labeled(L.T("tw.title"), tw, L.T("tw.hint")));
             content.Children.Add(U.Scroll(U.Card(form)));
@@ -1462,6 +1464,44 @@ namespace BcnP2P
             toastTimer.Start();
         }
         void HideToast() { toast.Visibility = Visibility.Collapsed; }
+
+        // the create form's swap switch depends on the BasicSwap address: rebuild that page
+        void RebuildCreate()
+        {
+            var host = (Panel)pages[2].Parent; int idx = host.Children.IndexOf(pages[2]);
+            var fresh = BuildCreate(); fresh.Visibility = pages[2].Visibility;
+            host.Children.RemoveAt(idx); host.Children.Insert(idx, fresh); pages[2] = fresh;
+        }
+
+        // "Enable atomic swaps": the BasicSwap of this archive. First time: its setup in its own console window (downloads,
+        // recovery phrase), then it starts in a minimized window and the app points at it. Not through Bg: the setup can
+        // take many minutes and must not block trades.
+        bool bsxBusy;
+        void EnableSwaps()
+        {
+            if (!BsxLocal.Available) { navs[4].IsChecked = true; return; }
+            if (bsxBusy) { Toast(L.T("bsx.wait"), 8); return; }
+            Action go = () =>
+            {
+                bsxBusy = true; Toast(L.T(BsxLocal.Prepared ? "bsx.starting" : "bsx.setup"), 60);
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    string err = null;
+                    try { if (!BsxLocal.Setup()) err = L.T("bsx.setup.fail"); else if (!BsxLocal.Start()) err = L.T("bsx.start.fail"); }
+                    catch (Exception ex) { err = L.T("bsx.start.fail") + " " + ex.Message; }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        bsxBusy = false;
+                        if (err != null) { Toast(err, 15); return; }
+                        S.BasicSwapUrl = BsxLocal.Url; Protocols.SwapEnabled = true;
+                        try { S.Save(); } catch { }
+                        fSwap = true; SaveOfferFilters(); RebuildCreate(); RenderOfferFilters(); lastOffers = DateTime.MinValue; Refresh();
+                        Toast(L.T("bsx.ready"), 12);
+                    }));
+                });
+            };
+            if (BsxLocal.Prepared) go(); else Confirm(L.T("bsx.enable"), L.T("bsx.enable.q"), go);
+        }
 
         void Confirm(string title, string text, Action ok) { ShowModal(title, text, null, L.T("btn.ok"), x => { ok(); return true; }); }
 

@@ -21,10 +21,11 @@ En küçük tutar diğer coine bağlıdır (ağının gönderebileceği en az mi
 - Anahtarlar ve işlemler "data" klasöründedir; gizli bilgiler şifrelenmez. Yedekleyin; asla paylaşmayın.
 - Uygulama node.bytecoin.community, p2p.bytecoin.community (mesaj rölesi) ile ve BCN kuru için HitBTC ve CoinGecko ile
   bağlantı kurar (Ayarlar -> BCN kuru bunu kapatır).
-- Atomik takas BCN <-> BTC/LTC (deneysel, topluluk testi): hakem yok, ama BCN modüllü kendi BasicSwap'iniz gerekir
-  (aynı GitHub sayfasında BasicSwap-BCN-0.1.0-win64.zip; bir kez Prepare.cmd, sonra Start.cmd).
-  Ayarlar -> BasicSwap alanına http://127.0.0.1:12700 yazın. Sınırlar: takas başına 20 000 BCN, 24 saatte 20 takas.
-  Bir takas yaklaşık bir saat sürer (20 BCN onayı); bitene kadar BasicSwap'i açık tutun.
+- Atomik takas BCN <-> BTC/LTC (deneysel, topluluk testi): hakem yok. BasicSwap bu arşivin içinde (basicswap
+  klasörü): İlan oluştur -> Atomik takası etkinleştir. İlk seferde bir pencere onu kurar (Particl, Litecoin ve
+  Bitcoin Core'u indirir, yaklaşık 150 MB) ve bir KURTARMA İFADESİ gösterir: yazın. Sonra kendi simge durumundaki
+  penceresinde çalışır; takaslar sürerken açık tutun. Sınırlar: takas başına 20 000 BCN, 24 saatte 20 takas.
+  Bir takas yaklaşık bir saat sürer (20 BCN onayı).
 
 walletd.exe ve bcn-escrow.exe: source-patches içindeki yamalarla Bytecoin 3.5.1 (https://github.com/bcndev/bytecoin,
 LGPL-3.0). Lisans metinleri licenses klasöründedir. Kaynak: https://github.com/bytecoinBCN-community/bcn-p2p

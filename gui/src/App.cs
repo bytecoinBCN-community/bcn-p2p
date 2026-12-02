@@ -119,6 +119,9 @@ namespace BcnP2P
                     case "bsx": s.BasicSwapUrl = a(1) ?? ""; s.Save(); Console.WriteLine("basicswap " + s.BasicSwapUrl); break;
                     case "whoami": Console.WriteLine(Json.Write(new System.Collections.Generic.Dictionary<string, object> { { "nostr", Nostr.PubKey(s.NostrSk) }, { "escrow", s.EscrowPub } })); break;
                     case "sync": e.Sync(); break;
+                    // the BasicSwap of this archive (BsxLocal): what the app checks, and its start as on app launch
+                    case "bsx-status": Console.WriteLine("available " + BsxLocal.Available + ", prepared " + BsxLocal.Prepared + ", in use " + BsxLocal.InUse(s) + ", running " + BsxLocal.Running()); break;
+                    case "bsx-start": Console.WriteLine("started " + BsxLocal.Start()); break;
                     case "clock": Console.WriteLine("skew " + e.CheckClock()); break;
                     case "stall": Thread.Sleep(int.Parse(a(1)) * 1000); break;   // TEST ONLY: proves the watchdog
                     case "offers":

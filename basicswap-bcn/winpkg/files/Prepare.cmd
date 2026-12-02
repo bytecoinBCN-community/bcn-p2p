@@ -1,7 +1,7 @@
 @echo off
 rem BasicSwap with Bytecoin (BCN) for Windows, first-time setup. bcn-p2p, TEST VERSION.
 rem Creates the data folder, downloads Particl, Litecoin and Bitcoin Core (checked by GnuPG signatures),
-rem unpacks bytecoin 3.5.1-p3 from this package and creates the wallets. Run it once.
+rem unpacks bytecoin 3.5.1-p2 from this package and creates the wallets. Run it once.
 setlocal
 call "%~dp0env.cmd"
 if exist "%BSX_HOME%\data\basicswap.json" (
@@ -11,7 +11,7 @@ if exist "%BSX_HOME%\data\basicswap.json" (
   exit /b 0
 )
 mkdir "%BSX_HOME%\bin\bytecoin" 2>nul
-copy /y "%~dp0bcn\bytecoin-3.5.1-p3-win64.zip" "%BSX_HOME%\bin\bytecoin\" >nul || goto :fail
+copy /y "%~dp0bcn\bytecoin-3.5.1-p2-win64.zip" "%BSX_HOME%\bin\bytecoin\" >nul || goto :fail
 echo.
 echo Setting up BasicSwap in %BSX_HOME%
 echo BCN through the community node %BCN_REMOTE_NODE%, Bitcoin and Litecoin in light mode (Electrum servers),
@@ -26,7 +26,8 @@ pause
 rem the signature checks leave gpg-agent running; stop it so the folder can be moved
 "%~dp0gnupg\bin\gpgconf.exe" --homedir "%BSX_HOME%\data\gnupg" --kill all >nul 2>&1
 echo.
-echo Done. Write down the recovery phrase above if you have not yet, then run Start.cmd.
+echo Done. Write down the recovery phrase above if you have not yet.
+echo BCN P2P starts BasicSwap by itself when you close this window; without the app, run Start.cmd.
 echo Set a wallet password in BasicSwap (Wallets) before you send coins to it.
 pause
 exit /b 0
