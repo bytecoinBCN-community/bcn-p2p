@@ -20,6 +20,9 @@
   *Create offer → Enable atomic swaps* sets it up in its own window (Particl/Litecoin/Bitcoin Core downloads, recovery
   phrase) and starts it minimized; it starts with the app afterwards. Swaps are visible on the main network even before
   that (greyed, with the enable link); the banner shows the swap limits. Engine commands `bsx-status`, `bsx-start`.
+- Offers priced more than 10 times above or below the market are hidden until "Show them" (own offers always shown;
+  nothing is hidden without a market price); the deviation past ×10 reads "×40 000" instead of ">+999%"; creating such
+  an offer warns (an extra zero?); prices per BCN with 6 significant digits.
 - Relay `wss://p2p.bytecoin.community/relay` (`stand/relay_public.py`) also keeps BasicSwap messages (Nostr kind 4859),
   so BasicSwap nodes can use it as their Nostr network; deployed 02.12.2026. Checked: an LTC → BCN offer and its
   revoke passed between two BasicSwap nodes over it while their Particl nodes were not synced.
