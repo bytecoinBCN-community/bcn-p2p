@@ -329,6 +329,19 @@ Nostr relay `wss://p2p.bytecoin.community/relay`, `SSL_CERT_FILE` = certifi). Ch
 prepare downloaded Bitcoin Core 31.1 (signature checked), took Particl/Litecoin, matched the p3 pin, added Nostr; Start
 brought BTC, LTC and BCN to 100 % and the relay connected; no certificate errors.
 
+## PC ↔ VM test with the single archive, 03.12.2026
+
+Two swaps at once between this PC and the VM (both from the BCN P2P 0.1.1 archive, data in `%LOCALAPPDATA%`):
+- Both stopped right after the LTC locks: `walletd ... exited (code 3)`, "basic_string: construction from null". The
+  swap wallet's data folder `<99-char address>.wd` plus walletd's `wallet_cache\<64 hex>-view-only\...` passed Windows'
+  MAX_PATH (the 02.12 swap worked from the short `C:\bsx\data`). Fix in `walletd.py`: on Windows a long data folder
+  becomes `wallets\wd\<sha256(name)[:16]>`. Recovery without losing anything: new module, clean restart (web shutdown),
+  then on the bid page "edit" state back to 9 (Script coin locked): BasicSwap re-queued the BCN lock and went on.
+- particld doing its initial sync answered RPC too slowly ("timed out, method: getwalletinfo") and the offer failed.
+  The package now sets `connect=0`, `listen=0`, `dnsseed=0` for Particl and disables SMSG (Nostr only).
+- BasicSwap needs MORE than 0.001 LTC/BTC (`min_amount` 100000 units); the app now says it before asking.
+- BCN withdraw over the API needs `sweepall` (not `subfee`).
+
 ## Not done yet
 
 - Propose `0001-rate-precision.patch` to BasicSwap (needs the user's OK; it publishes code under the project's name).

@@ -15,7 +15,7 @@ copy /y "%~dp0bcn\bytecoin-3.5.1-p2-win64.zip" "%BSX_HOME%\bin\bytecoin\" >nul |
 echo.
 echo Setting up BasicSwap in %BSX_HOME%
 echo BCN through the community node %BCN_REMOTE_NODE%, Bitcoin and Litecoin in light mode (Electrum servers),
-echo Particl as a full node (BasicSwap needs it running; it does not have to finish syncing to trade over Nostr).
+echo Particl only as BasicSwap's key store (offline, no chain download); offers go over Nostr.
 echo.
 echo IMPORTANT: the setup prints your recovery phrase (mnemonic). Write it down on paper and keep it safe:
 echo it is the only way to get your coins back. Never share it.
@@ -23,6 +23,12 @@ echo.
 pause
 "%BSX_PY%" -m basicswap.bin.prepare --datadir="%BSX_HOME%\data" --bindir="%BSX_HOME%\bin" --withcoins=bytecoin,litecoin,bitcoin --light %BSX_PREPARE_ARGS% || goto :fail
 "%BSX_PY%" -m basicswap.bin.prepare --datadir="%BSX_HOME%\data" --addnetwork=nostr || goto :fail
+rem Particl only holds BasicSwap's keys here: no network, no 10 GB chain sync. A syncing particld answers RPC too
+rem slowly and offers failed (02.12.2026). BCN offers and swap messages go over Nostr, so SMSG is off too.
+>>"%BSX_HOME%\data\particl\particl.conf" echo connect=0
+>>"%BSX_HOME%\data\particl\particl.conf" echo listen=0
+>>"%BSX_HOME%\data\particl\particl.conf" echo dnsseed=0
+"%BSX_PY%" -m basicswap.bin.prepare --datadir="%BSX_HOME%\data" --disablenetwork=smsg || goto :fail
 rem the signature checks leave gpg-agent running; stop it so the folder can be moved
 "%~dp0gnupg\bin\gpgconf.exe" --homedir "%BSX_HOME%\data\gnupg" --kill all >nul 2>&1
 echo.

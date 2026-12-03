@@ -41,13 +41,14 @@ namespace BcnP2P
             return Prepared;
         }
 
-        // starts BasicSwap in its own minimized window unless it already answers; waits up to 3 minutes for its web port
+        // starts BasicSwap in its own minimized window unless it already answers; waits up to 12 minutes for its web port
+        // (after an unclean stop particld checks its database first; BasicSwap itself waits up to 10 minutes for it)
         public static bool Start()
         {
             if (Running()) return true;
             if (!Prepared) return false;
             Cmd("Run.cmd", ProcessWindowStyle.Minimized).Dispose();
-            var until = DateTime.UtcNow.AddMinutes(3);
+            var until = DateTime.UtcNow.AddMinutes(12);
             while (DateTime.UtcNow < until) { if (Running()) return true; System.Threading.Thread.Sleep(2000); }
             return Running();
         }

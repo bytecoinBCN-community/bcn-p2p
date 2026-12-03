@@ -23,6 +23,21 @@
 - Offers priced more than 10 times above or below the market are hidden until "Show them" (own offers always shown;
   nothing is hidden without a market price); the deviation past ×10 reads "×40 000" instead of ">+999%"; creating such
   an offer warns (an extra zero?); prices per BCN with 6 significant digits.
+- Found in the PC ↔ VM mainnet test of 03.12.2026 and fixed:
+  - BCN swap wallets on Windows: walletd's cache under `%LOCALAPPDATA%\BasicSwap-BCN\…\<99-char address>.wd\` went past
+    MAX_PATH (260) and walletd exited (code 3), so both swaps stopped after the LTC lock. Data folders get short names
+    there (`wallets\wd\<16 hex>`); the two stopped swaps were set back to "Script coin locked" in BasicSwap and went on.
+  - Particl syncing its chain answered RPC too slowly and offers failed ("timed out, getwalletinfo"): the package now
+    runs particld without network (`connect=0`; BasicSwap only needs its keys) and turns SMSG off (offers go over Nostr).
+  - BasicSwap's minimum is more than 0.001 LTC / BTC per swap: the form says so, with the BCN amount at the market price
+    (0.001 BTC is millions of BCN, above the 20 000 BCN test limit: BTC swaps at market price are not possible yet).
+  - Swap balance in the form and a "Swap wallets (BasicSwap)" card on the Wallet page (balances, deposit addresses);
+    the app checks the BasicSwap balance (with the network fee) before asking BasicSwap.
+  - Swap confirmations no longer speak of escrow; "Offer published" has one OK button; publishing errors open a dialog
+    in the middle (a toast was easy to miss); the form is emptied after publishing.
+  - "Withdraw the offer" for offers nobody has taken (escrow and swap; the swap offer is revoked in BasicSwap too).
+  - A second start brings the open window to the front instead of a message box; the app waits up to 12 minutes for
+    BasicSwap to start (particld checks its database after an unclean stop).
 - Relay `wss://p2p.bytecoin.community/relay` (`stand/relay_public.py`) also keeps BasicSwap messages (Nostr kind 4859),
   so BasicSwap nodes can use it as their Nostr network; deployed 02.12.2026. Checked: an LTC → BCN offer and its
   revoke passed between two BasicSwap nodes over it while their Particl nodes were not synced.

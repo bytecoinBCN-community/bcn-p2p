@@ -96,10 +96,17 @@ class WalletdPool:
         _pools.append(self)
 
     def _paths(self, name: str):
-        return (
-            os.path.join(self._dir, name + ".wallet"),
-            os.path.join(self._dir, name + ".wd"),
-        )
+        wfile = os.path.join(self._dir, name + ".wallet")
+        wdata = os.path.join(self._dir, name + ".wd")
+        # Windows: swap wallets are named by their 99-character address, and walletd's cache inside
+        # <name>.wd/wallet_cache/<64 hex>-view-only/... went past MAX_PATH (260) under
+        # %LOCALAPPDATA%\BasicSwap-BCN: walletd exited with "basic_string: construction from null"
+        # (code 3) and both swaps of the 03.12.2026 test stopped. The data folder gets a short name there;
+        # short paths (C:\bsx\...) keep the old name.
+        if os.name == "nt" and len(wdata) + 120 > 259:
+            import hashlib
+            wdata = os.path.join(self._dir, "wd", hashlib.sha256(name.encode()).hexdigest()[:16])
+        return wfile, wdata
 
     def exists(self, name: str) -> bool:
         return os.path.exists(self._paths(name)[0])

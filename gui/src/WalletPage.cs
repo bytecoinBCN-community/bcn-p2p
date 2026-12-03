@@ -84,7 +84,13 @@ namespace BcnP2P
             send.HorizontalAlignment = HorizontalAlignment.Left;
             var faucet = U.Btn(L.T("tw.faucet"), "Secondary", (a, b) => AskFaucet()); faucet.HorizontalAlignment = HorizontalAlignment.Left;
             walSendCard = U.Card(U.V(8, U.H2(L.T("tw.title")), Wrap(U.T(L.T("tw.hint"), 12, "Muted")), faucet, U.T(L.T("wal.send.to"), 12, "Muted"), to, U.T(L.T("create.amount"), 12, "Muted"), am, send));
-            var left = U.V(12, U.Card(U.V(10, walBal, walState)), walAddrCard, walSendCard);
+            // swaps pay from BasicSwap's own wallets: their balances and where to send coins for a swap
+            bsxRows = new StackPanel();
+            var bsxCard = BsxLocal.Available || Protocols.SwapEnabled
+                ? U.Card(U.V(8, U.H2(L.T("bsx.wal.t")), Wrap(U.T(L.T("bsx.wal.hint"), 12, "Muted")), bsxRows,
+                    U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl), 13)))
+                : null;
+            var left = U.V(12, U.Card(U.V(10, walBal, walState)), walAddrCard, bsxCard, walSendCard);
             var right = U.Card(U.V(8, U.H2(L.T("wal.ops")), walOps));
             right.VerticalAlignment = VerticalAlignment.Top;
             content.Children.Add(U.Scroll(U.Columns("1*", left, 16, null, "1*", right)));
@@ -109,8 +115,32 @@ namespace BcnP2P
             return d;
         }
 
+        StackPanel bsxRows; string bsxRowsSig;
+        void FillBsxRows()
+        {
+            if (bsxRows == null) return;
+            if (Protocols.SwapEnabled && (DateTime.UtcNow - bsxBalAt).TotalSeconds > 30) LoadBsxBal(FillBsxRows);
+            var sig = !Protocols.SwapEnabled ? "off" : bsxBal == null ? "none" : string.Join("|", bsxBal.Select(k => k.Key + k.Value + (bsxAddr != null && bsxAddr.ContainsKey(k.Key) ? bsxAddr[k.Key] : "")));
+            if (sig == bsxRowsSig) return;   // redrawn only when something changed: a selection in an address box survives
+            bsxRowsSig = sig; bsxRows.Children.Clear();
+            if (!Protocols.SwapEnabled) { bsxRows.Children.Add(Wrap(U.T(L.T("bsx.wal.off"), 12, "Muted"))); return; }
+            if (bsxBal == null) { bsxRows.Children.Add(Wrap(U.T(L.T("bsx.wal.none"), 12, "Warn"))); return; }
+            foreach (var k in new[] { "BCN", "LTC", "BTC" })
+            {
+                if (!bsxBal.ContainsKey(k)) continue;
+                bsxRows.Children.Add(Line2(k, (k == "BCN" ? Fmt(Amounts.Text(bsxBal[k])) : Amounts.Text(bsxBal[k])) + " " + k, "Text"));
+                string ad; if (bsxAddr == null || !bsxAddr.TryGetValue(k, out ad) || ad == "") continue;
+                var box = new TextBox { Text = ad, IsReadOnly = true, Style = U.St("Field"), FontFamily = U.Mono, FontSize = 11, TextWrapping = TextWrapping.Wrap };
+                var cp = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(ad); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
+                cp.HorizontalAlignment = HorizontalAlignment.Left;
+                var row = U.V(4, box, cp); row.Margin = new Thickness(0, 0, 0, 10);
+                bsxRows.Children.Add(row);
+            }
+        }
+
         void FillWallet()
         {
+            FillBsxRows();
             walBal.Children.Clear();
             bool ok = wi != null && wi.Ok;
             if (!ok && wi == null) walBal.Children.Add(Wrap(U.T(WalletProblem(), 13, "Muted")));

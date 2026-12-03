@@ -25,6 +25,8 @@ namespace BcnP2P
 {
     public static class App
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 #if MAINNET
         public const string Version = "0.1.1-main";
 #else
@@ -59,7 +61,14 @@ namespace BcnP2P
             bool created;
             using (var mutex = new Mutex(true, "Local\\BcnP2P-window-" + Settings.DataKey(settings.DataDir), out created))
             {
-                if (!created) { MessageBox.Show(L.T("app.running"), "BCN P2P", MessageBoxButton.OK, MessageBoxImage.Information); return 0; }
+                if (!created)
+                {
+                    // the window that is already open comes to the front; the message only when it cannot be found
+                    var me = System.Diagnostics.Process.GetCurrentProcess();
+                    var other = System.Diagnostics.Process.GetProcessesByName(me.ProcessName).FirstOrDefault(p => p.Id != me.Id && p.MainWindowHandle != IntPtr.Zero);
+                    if (other != null) { ShowWindow(other.MainWindowHandle, 9); SetForegroundWindow(other.MainWindowHandle); return 0; }
+                    MessageBox.Show(L.T("app.running"), "BCN P2P", MessageBoxButton.OK, MessageBoxImage.Information); return 0;
+                }
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                 app.DispatcherUnhandledException += (s, e) =>
                 {
@@ -135,6 +144,7 @@ namespace BcnP2P
                     case "deposit": e.Deposit(key(a(1))); break;
                     case "release": e.Release(key(a(1))); break;
                     case "cancel": e.Cancel(key(a(1))); break;
+                    case "withdraw": e.WithdrawOffer(key(a(1))); Console.WriteLine("withdrawn"); break;
                     case "claim": e.Claim(key(a(1))); break;
                     case "paid": e.Paid(key(a(1)), a(2)); break;
                     case "dispute": e.Dispute(key(a(1)), a(2)); break;

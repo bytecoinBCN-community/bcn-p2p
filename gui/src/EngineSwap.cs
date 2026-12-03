@@ -36,6 +36,14 @@ namespace BcnP2P
             return o;
         }
 
+        // spendable balance and deposit address of one BasicSwap wallet (ticker as in the app: BCN, LTC, BTC)
+        public decimal Balance(string coin, out string address)
+        {
+            var w = Json.Obj(Call("wallets/" + coin.ToLowerInvariant()));
+            address = Json.S(w, "deposit_address") ?? "";
+            decimal b; return decimal.TryParse(Json.S(w, "balance"), NumberStyles.Float, CultureInfo.InvariantCulture, out b) ? b : 0;
+        }
+
         public int AutoAcceptStrategy()
         {
             // the default "Accept All" automation strategy of a new BasicSwap
@@ -86,6 +94,27 @@ namespace BcnP2P
     {
         public static readonly string[] SwapCoins = { "BTC", "LTC" };  // script coins BasicSwap swaps against BCN
         public const int SwapLockHours = 24;
+        // BasicSwap refuses an offer unless the script coin amount is MORE than its chain minimum (chainparams min_amount,
+        // 100 000 units = 0.001 BTC / LTC on mainnet; found in the 03.12.2026 test, it said only "below min value for chain").
+        public static readonly Dictionary<string, decimal> SwapMin = new Dictionary<string, decimal> { { "BTC", 0.001m }, { "LTC", 0.001m } };
+        // left in the BasicSwap wallet for the network fees of the lock transaction
+        public const decimal SwapBcnFee = 0.01m;
+        public static readonly Dictionary<string, decimal> SwapCoinFee = new Dictionary<string, decimal> { { "BTC", 0.0001m }, { "LTC", 0.0001m } };
+
+        // Said before BasicSwap is asked, in words the app can translate: the minimum, and the coins this side must lock.
+        // iPay: "BCN" when this side locks BCN, otherwise the coin.
+        void CheckSwapAmounts(BasicSwapClient bsx, string amount, string coin, string total, bool iLockBcn)
+        {
+            decimal a = decimal.Parse(amount, CultureInfo.InvariantCulture), t = decimal.Parse(total, CultureInfo.InvariantCulture), min;
+            if (SwapMin.TryGetValue(coin, out min) && t <= min)
+                throw new Exception("swap total too small: BasicSwap needs more than " + min.ToString(CultureInfo.InvariantCulture) + " " + coin);
+            string addr; var unit = iLockBcn ? "BCN" : coin;
+            var need = iLockBcn ? a + SwapBcnFee : t + SwapCoinFee[coin];
+            var have = bsx.Balance(unit, out addr);
+            if (have < need)
+                throw new Exception("not enough in BasicSwap: " + have.ToString("0.########", CultureInfo.InvariantCulture) + " " + unit + " | "
+                    + need.ToString("0.########", CultureInfo.InvariantCulture) + " " + unit);
+        }
 
         BasicSwapClient Bsx()
         {
@@ -111,6 +140,7 @@ namespace BcnP2P
             // basicswap-bcn includes rate_precision.py, which checks bids by amounts instead (see Unpatched below).
             CheckSwapLimits(amount);
             var bsx = Bsx();
+            CheckSwapAmounts(bsx, amount, coin, total, side == "sell");
             // sell BCN: BasicSwap offer BCN -> coin; buy BCN: coin -> BCN
             int lockBlocks = TestHook("BCNP2P_SWAP_LOCK_BLOCKS");
             var bsxOffer = side == "sell" ? bsx.NewOffer("BCN", Ticker(coin), amount, total, SwapLockHours, 24, lockBlocks)
@@ -135,6 +165,7 @@ namespace BcnP2P
             if (string.IsNullOrEmpty(o.Bsx)) throw new Exception("swap offer without a BasicSwap offer id");
             CheckSwapLimits(o.Amount);
             var bsx = Bsx();
+            CheckSwapAmounts(bsx, o.Amount, o.Coin, o.Total, o.Side == "buy");   // taking a buy offer: I sell, I lock BCN
             var bo = bsx.Offer(o.Bsx);
             if (bo == null) throw new Exception("your BasicSwap has not received this offer yet; try again in a minute");
             // bid for the whole offer: amount_from in the BasicSwap offer's coin_from
@@ -184,7 +215,7 @@ namespace BcnP2P
 
         public static int SwapRank(string st) { return Array.IndexOf(SwapOrder, st); }
 
-        public static bool SwapFinished(string st) { return st == "SWAP_DONE" || st == "SWAP_FAILED" || st == "SWAP_REFUNDED" || st == "SWAP_SWIPED"; }
+        public static bool SwapFinished(string st) { return st == "SWAP_DONE" || st == "SWAP_FAILED" || st == "SWAP_REFUNDED" || st == "SWAP_SWIPED" || st == "WITHDRAWN"; }
 
         // off the normal path: once there, a later "Delaying" must not move the trade back to a step
         public static bool SwapRefundPath(string st) { return st == "SWAP_REFUNDING" || st == "SWAP_FAILED" || st == "SWAP_REFUNDED" || st == "SWAP_SWIPED"; }

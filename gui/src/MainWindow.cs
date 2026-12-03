@@ -216,6 +216,12 @@ namespace BcnP2P
         string Explain(string err)
         {
             if (err.Contains("over the swap limit:")) return SwapLimitText();
+            var smn = System.Text.RegularExpressions.Regex.Match(err, @"swap total too small: BasicSwap needs more than ([0-9.]+) (\w+)");
+            if (smn.Success) return L.F("swap.min", smn.Groups[1].Value, smn.Groups[2].Value);
+            var snf = System.Text.RegularExpressions.Regex.Match(err, @"not enough in BasicSwap: ([0-9.]+) (\w+) \| ([0-9.]+)");
+            if (snf.Success) return L.F("swap.nofunds", Fmt(snf.Groups[1].Value), snf.Groups[2].Value, Fmt(snf.Groups[3].Value));
+            if (err.Contains("BasicSwap:") && err.Contains("timed out")) return L.T("bsx.busy");
+            if (err.Contains("the offer has been taken already")) return L.T("err.taken");
             if (err.Contains("one payout per day to one address")) { var p = Pending(); return L.T("tw.err.day") + (p > 0 ? " " + L.F("bal.pending", Engine.Bcn(p)) : ""); }
             var pend = System.Text.RegularExpressions.Regex.Match(err, @"escrow has no spendable BCN yet \(pending ([0-9.]+)\)");
             if (pend.Success) return pend.Groups[1].Value == "0" ? L.T("claim.none") : L.F("claim.wait", pend.Groups[1].Value);
@@ -241,7 +247,8 @@ namespace BcnP2P
         }
         static string ClockText(long skew) { return L.F(skew > 0 ? "clock.ahead" : "clock.behind", Dur(skew)); }
 
-        void Bg(string doing, Action work, Action done = null)
+        // modalErr: the error is shown in a dialog in the middle (publishing: a toast in the corner was missed in tests)
+        void Bg(string doing, Action work, Action done = null, bool modalErr = false)
         {
             if (busy) { Toast(L.T("toast.busy")); return; }
             busy = true; Toast(doing, 60);
@@ -253,7 +260,8 @@ namespace BcnP2P
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     busy = false; busyAct = null;
-                    if (err != null) Toast(err, 12); else { HideToast(); if (done != null) done(); }
+                    if (err != null && modalErr) { HideToast(); Inform(L.T("err.t"), err); }
+                    else if (err != null) Toast(err, 12); else { HideToast(); if (done != null) done(); }
                     lastOffers = DateTime.MinValue;
                     Refresh();
                 }));
@@ -696,6 +704,13 @@ namespace BcnP2P
             line(L.F("swap.ids", (Json.S(t, "bsx_offer") ?? "").Length > 12 ? Json.S(t, "bsx_offer").Substring(0, 12) + "…" : "—",
                 (Json.S(t, "bsx_bid") ?? "").Length > 12 ? Json.S(t, "bsx_bid").Substring(0, 12) + "…" : "—"), "Muted");
             line(L.T("swap.note"), "Muted");
+            if (Json.S(t, "role") == "maker" && st == "SWAP_OFFER") { var wa = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; ActWithdraw(wa, Json.S(t, "key")); sp.Children.Add(wa); }
+        }
+
+        // an offer nobody has taken yet goes off the list (escrow and swap)
+        void ActWithdraw(StackPanel sp, string key)
+        {
+            Act(sp, L.T("act.withdraw"), "Secondary", () => Confirm(L.T("act.withdraw"), L.T("act.withdraw.q"), () => Bg(L.T("toast.sending"), () => E.WithdrawOffer(key), () => Toast(L.T("toast.withdrawn"), 6))));
         }
 
         static string Ago2(long ts)
@@ -886,7 +901,7 @@ namespace BcnP2P
 
         static readonly string[] Order = { "OFFER", "TAKING", "TAKEN", "KEYS", "READY", "LOCKED", "FUNDED", "PAID", "RELEASED", "CLAIMABLE", "DONE", "CLOSED" };
         static int Rank(string st) { int i = Array.IndexOf(Order, st); return i < 0 ? -1 : Math.Min(i, 10); }
-        static bool Finished(string st) { return st == "EXPIRED" || st == "DONE" || st == "CLOSED" || st == "LOST" || st == "ABORTED" || st == "RESOLVED" || st == "CANCELLED" || Engine.SwapFinished(st); }
+        static bool Finished(string st) { return st == "EXPIRED" || st == "WITHDRAWN" || st == "DONE" || st == "CLOSED" || st == "LOST" || st == "ABORTED" || st == "RESOLVED" || st == "CANCELLED" || Engine.SwapFinished(st); }
 
         void FillTrades(List<Dictionary<string, object>> trades)
         {
@@ -1080,6 +1095,7 @@ namespace BcnP2P
 
             // actions
             var acts = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+            if (Json.S(t, "role") == "maker" && st == "OFFER") ActWithdraw(acts, key);
             if (seller && st == "READY")
             {
                 Act(acts, L.F("act.deposit", Fmt(Json.S(t, "amount"))), "Primary", () => Confirm(L.T("act.deposit.t"), L.F("act.deposit.q", Fmt(Json.S(t, "amount"))), () => Bg(L.T("toast.deposit"), () => E.Deposit(key))));
@@ -1212,18 +1228,47 @@ namespace BcnP2P
                 decimal a = Amounts.Typed(amount.Text, "BCN", out amb1) ?? 0, tt = Amounts.Typed(total.Text, coin, out amb2) ?? 0;
                 // spendable BCN: a swap uses BasicSwap's own wallet
                 bool showAvail = side == "sell" && proto == "escrow" && wi != null && wi.Ok;
-                availRow.Visibility = showAvail ? Visibility.Visible : Visibility.Collapsed;
+                bool swapMode = proto == "swap" && Protocols.SwapEnabled;
+                // a swap pays from BasicSwap's wallets: their balances, read in the background (at most every 20 s)
+                if (swapMode && (DateTime.UtcNow - bsxBalAt).TotalSeconds > 20) LoadBsxBal(() => { if (updCreate != null) updCreate(); });
+                availRow.Visibility = showAvail || (swapMode && bsxBal != null) ? Visibility.Visible : Visibility.Collapsed;
+                allBtn.Visibility = swapMode ? Visibility.Collapsed : Visibility.Visible;
                 if (showAvail)
                 {
                     var need = (long)(Math.Min(a, Amounts.MaxBcn / 10) * Engine.Atomic); var why = a > 0 ? ShortText(need) : null;
                     availT.Text = L.F("wal.avail", BcnT(wi.Spendable)) + (wi.Pending > 0 ? " " + PendingText() : "") + (why != null ? "\n" + L.T(need < wi.Spendable + wi.Pending ? "wal.offer.wait" : "wal.offer.short") : "");
                     availT.SetResourceReference(TextBlock.ForegroundProperty, why != null ? "Warn" : "Muted");
                 }
+                else if (swapMode && bsxBal != null)
+                {
+                    decimal hb = BsxB("BCN"), hc = BsxB(coin), fee = Engine.SwapCoinFee.ContainsKey(coin) ? Engine.SwapCoinFee[coin] : 0;
+                    string warn = null;
+                    if (side == "sell" && a > 0 && a + Engine.SwapBcnFee > hb) warn = L.F("swap.short", Fmt(Amounts.Text(Math.Max(0, hb - Engine.SwapBcnFee))), "BCN");
+                    if (side == "buy" && tt > 0 && tt + fee > hc) warn = L.F("swap.short", Amounts.Text(Math.Max(0, hc - fee)), coin);
+                    availT.Text = L.F("swap.avail", Fmt(Amounts.Text(hb)), Amounts.Text(hc), coin) + (warn != null ? "\n" + warn : "");
+                    availT.SetResourceReference(TextBlock.ForegroundProperty, warn != null ? "Warn" : "Muted");
+                }
                 // what was understood, when it is not what was typed word for word
                 sumNote.Text = ""; sumNote.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
                 if (amb1 || amb2) sumNote.Text = L.T("create.ambiguous");
                 else if (tt > 0 && Amounts.Dust(coin, tt)) sumNote.Text = L.F("create.dust", Amounts.Text(Amounts.Min(coin)), coin);
                 else if (tt > 0 && Amounts.Small(market, coin, tt)) { sumNote.Text = L.T("create.smallsum"); sumNote.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); }
+                // a swap: BasicSwap's minimum for the coin, and what it means in BCN at the market price
+                decimal smin;
+                if (swapMode && Engine.SwapMin.TryGetValue(coin, out smin))
+                {
+                    bool below = tt > 0 && tt <= smin;
+                    var hint = L.F(below ? "swap.min" : "swap.min.hint", smin.ToString(CultureInfo.InvariantCulture), coin);
+                    var rc = Market.RefInCoin(market, coin); bool over = false;
+                    if (rc != null && rc.Value > 0)
+                    {
+                        var bcnAtMin = (decimal)((double)smin / rc.Value);
+                        hint += " " + L.F("swap.min.bcn", Fmt(Math.Ceiling(bcnAtMin).ToString("0", CultureInfo.InvariantCulture)));
+                        if (bcnAtMin > Engine.SwapMaxBcn) { over = true; hint += " " + L.F("swap.min.over", coin, Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")); }
+                    }
+                    sumNote.Text = (sumNote.Text == "" ? "" : sumNote.Text + "\n") + hint;
+                    sumNote.SetResourceReference(TextBlock.ForegroundProperty, below || over ? "Bad" : "Muted");
+                }
                 sumNote.Visibility = sumNote.Text == "" ? Visibility.Collapsed : Visibility.Visible;
                 preview.Text = a > 0 && tt > 0
                     ? L.F("create.sum", Fmt(Amounts.Text(a)), Fmt(Amounts.Text(tt)), coin) + "\n" + L.F("create.price", Market.Price((double)(tt / a)), coin, (a / tt).ToString("0.##", CultureInfo.InvariantCulture)) : "";
@@ -1301,15 +1346,24 @@ namespace BcnP2P
                     if (xblock || !PayAddress.Safe(x)) { Toast(xt, 10); return; }
                 }
                 var sd = side; var cn = coin; var pr = proto;
+                decimal smin2;
+                if (pr == "swap" && Engine.SwapMin.TryGetValue(cn, out smin2) && tt <= smin2) { Inform(L.T("err.t"), L.F("swap.min", smin2.ToString(CultureInfo.InvariantCulture), cn)); return; }
                 // what is about to be published, once more in words: amounts and the address cannot be changed later
-                var q = sd == "sell"
-                    ? L.F("create.confirm.sell", Fmt(Amounts.Text(am)), Fmt(Amounts.Text(tt)), cn, pr == "escrow" ? Group4(x) : "BasicSwap")
+                var q = pr == "swap"
+                    ? L.F(sd == "sell" ? "create.confirm.swap.sell" : "create.confirm.swap.buy", Fmt(Amounts.Text(am)), Fmt(Amounts.Text(tt)), cn)
+                    : sd == "sell"
+                    ? L.F("create.confirm.sell", Fmt(Amounts.Text(am)), Fmt(Amounts.Text(tt)), cn, Group4(x))
                     : L.F("create.confirm.buy", Fmt(Amounts.Text(am)), Fmt(Amounts.Text(tt)), cn);
                 q += "\n" + L.F("create.price", Market.Price((double)(tt / am)), cn, (am / tt).ToString("0.##", CultureInfo.InvariantCulture));
                 if (mkLine.Text != "") q += "\n\n" + mkLine.Text;
                 Confirm(L.T("create.confirm.t"), q, () =>
                     Bg(L.T("toast.publish"), () => { selKey = E.CreateOffer(sd, Amounts.Text(am), cn, Amounts.Text(tt), sd == "sell" && pr == "escrow" ? x : null, pr); },
-                       () => { navs[1].IsChecked = true; ShowModal(L.T("pub.done.t"), L.T(pr == "swap" ? "create.keep.swap" : "create.keep.escrow"), null, L.T("btn.ok"), _ => true); }));
+                       () =>
+                       {
+                           // the form is emptied: the same offer published twice by a second click was easy before
+                           amount.Text = ""; total.Text = ""; bsxBalAt = DateTime.MinValue;
+                           navs[1].IsChecked = true; Inform(L.T("pub.done.t"), L.T(pr == "swap" ? "create.keep.swap" : "create.keep.escrow"));
+                       }, true));
             });
             publish.HorizontalAlignment = HorizontalAlignment.Center; publish.MinWidth = 320; publish.Height = 48; publish.FontSize = 16;
             var publishBox = U.V(12, publish, keepT); publishBox.HorizontalAlignment = HorizontalAlignment.Stretch; publishBox.Margin = new Thickness(0, 10, 0, 0);
@@ -1573,6 +1627,39 @@ namespace BcnP2P
             sp.Children.Add(btns);
             modalCard.Child = sp; overlay.Visibility = Visibility.Visible;
             if (input != null) Dispatcher.BeginInvoke(new Action(() => input.Focus()), DispatcherPriority.Input);
+        }
+
+        // a message with one button: nothing to confirm or cancel
+        void Inform(string title, string text)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(U.H2(title));
+            var tx = Wrap(U.T(text, 13, "Text")); tx.Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(tx);
+            var ok = U.Btn(L.T("btn.gotit"), "Primary", (a, b) => CloseModal()); ok.HorizontalAlignment = HorizontalAlignment.Right; ok.Margin = new Thickness(0, 22, 0, 0); ok.MinWidth = 120;
+            sp.Children.Add(ok);
+            modalCard.Child = sp; overlay.Visibility = Visibility.Visible;
+            Dispatcher.BeginInvoke(new Action(() => ok.Focus()), DispatcherPriority.Input);
+        }
+
+        // ============================================================ BasicSwap wallets (swaps): balances and deposit addresses
+        Dictionary<string, decimal> bsxBal; Dictionary<string, string> bsxAddr; DateTime bsxBalAt = DateTime.MinValue; bool bsxBalLoading;
+        decimal BsxB(string c) { decimal v; return bsxBal != null && bsxBal.TryGetValue(c, out v) ? v : 0; }
+        void LoadBsxBal(Action after)
+        {
+            if (bsxBalLoading || string.IsNullOrEmpty(S.BasicSwapUrl)) return;
+            bsxBalLoading = true; var url = S.BasicSwapUrl;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Dictionary<string, decimal> b = new Dictionary<string, decimal>(); var ad = new Dictionary<string, string>();
+                var c = new BasicSwapClient(url);
+                foreach (var k in new[] { "BCN", "LTC", "BTC" }) { try { string a; b[k] = c.Balance(k, out a); ad[k] = a; } catch { } }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    bsxBalLoading = false; bsxBalAt = DateTime.UtcNow;
+                    bsxBal = b.Count > 0 ? b : null; bsxAddr = ad;
+                    if (after != null) after();
+                }));
+            });
         }
 
         void CloseModal() { overlay.Visibility = Visibility.Collapsed; modalCard.Child = null; }

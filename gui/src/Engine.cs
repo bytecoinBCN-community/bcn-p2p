@@ -1107,6 +1107,31 @@ namespace BcnP2P
             }
         }
 
+        // The maker takes back an offer nobody has taken: the Nostr offer is replaced by one with status "canceled"
+        // (it drops out of every list), a swap offer is revoked in BasicSwap too. Missing until 03.12.2026: an offer
+        // could only run out after 24 hours. A take that arrives later is ignored (the trade is no longer OFFER).
+        public void WithdrawOffer(string key)
+        {
+            using (Gate())
+            {
+                var t = Load(key);
+                if (G(t, "role") != "maker") throw new Exception("only your own offer can be withdrawn");
+                var st = G(t, "state");
+                if (st != "OFFER" && st != "SWAP_OFFER") throw new Exception("the offer has been taken already");
+                if (st == "SWAP_OFFER")
+                {
+                    var bsx = Bsx();
+                    if (bsx.BidsForOffer(G(t, "bsx_offer")).Any()) throw new Exception("the offer has been taken already");
+                    bsx.Call("revokeoffer/" + G(t, "bsx_offer"));
+                }
+                var tags = Json.List(t, "offer_tags").Cast<object>().Select(x => ((IEnumerable)x).Cast<object>().Select(y => (string)y).ToArray())
+                    .Select(x => x[0] == "s" ? new[] { "s", "canceled" } : x).ToList();
+                Nostr.Publish(S.Relays, Nostr.MakeEvent(G(t, "nostr_sk"), KOffer, "", tags));
+                t["state"] = "WITHDRAWN"; LogT(t, "offer withdrawn: no longer listed" + (st == "SWAP_OFFER" ? ", BasicSwap offer revoked" : ""));
+                Save(t);
+            }
+        }
+
         public void Dispute(string key, string reason)
         {
             using (Gate())
