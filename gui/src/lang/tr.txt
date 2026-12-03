@@ -670,3 +670,7 @@ bsx.stopped = BasicSwap durduruldu. Yeniden başlatmak için "BasicSwap'i başla
 bsx.stop.slow = BasicSwap 3 dakikada durmadı. "BasicSwap BCN" penceresini kendiniz kapatın.
 wd2.pending.short = Onaylanıyor: {0} BCN
 wd2.claim = Alınabilir
+bsx.st.run = BasicSwap çalışıyor
+bsx.st.busy = takas sürüyor
+bsx.st.off = durduruldu
+bsx.wal.stopped = BasicSwap durduruldu: başlatana kadar takas cüzdanları ve takaslar kullanılamaz.

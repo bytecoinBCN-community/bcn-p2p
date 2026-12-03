@@ -670,3 +670,7 @@ bsx.stopped = BasicSwap detenido. Para iniciarlo de nuevo: «Iniciar BasicSwap»
 bsx.stop.slow = BasicSwap no se ha detenido en 3 minutos. Cierre usted su ventana «BasicSwap BCN».
 wd2.pending.short = Confirmándose: {0} BCN
 wd2.claim = Se puede recoger
+bsx.st.run = BasicSwap en marcha
+bsx.st.busy = swap en curso
+bsx.st.off = detenido
+bsx.wal.stopped = BasicSwap está detenido: los monederos de swap y los swaps no están disponibles hasta que lo inicie.

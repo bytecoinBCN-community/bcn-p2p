@@ -670,3 +670,7 @@ bsx.stopped = BasicSwap dihentikan. Mulai lagi dengan "Mulai BasicSwap".
 bsx.stop.slow = BasicSwap tidak berhenti dalam 3 menit. Tutup sendiri jendelanya "BasicSwap BCN".
 wd2.pending.short = Sedang dikonfirmasi: {0} BCN
 wd2.claim = Bisa diambil
+bsx.st.run = BasicSwap berjalan
+bsx.st.busy = swap berlangsung
+bsx.st.off = berhenti
+bsx.wal.stopped = BasicSwap berhenti: dompet swap dan swap tidak tersedia sampai Anda memulainya.

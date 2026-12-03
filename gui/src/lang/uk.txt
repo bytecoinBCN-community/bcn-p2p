@@ -670,3 +670,7 @@ bsx.stopped = BasicSwap зупинено. Запустити знову — «З
 bsx.stop.slow = BasicSwap не зупинився за 3 хвилини. Закрийте його вікно «BasicSwap BCN» самі.
 wd2.pending.short = Підтверджується: {0} BCN
 wd2.claim = Можна забрати
+bsx.st.run = BasicSwap працює
+bsx.st.busy = іде своп
+bsx.st.off = зупинено
+bsx.wal.stopped = BasicSwap зупинено: гаманці свопів і свопи недоступні, доки не запустите його.

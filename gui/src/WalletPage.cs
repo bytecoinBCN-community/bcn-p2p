@@ -202,6 +202,15 @@ namespace BcnP2P
         }
 
         static TextBlock Mono(string text, double size = 12, string brush = "Muted") { var t = U.T(text, size, brush); t.FontFamily = U.Mono; return t; }
+        bool bsxStopped;
+        // an outlined button in a colour of meaning (theme keys for its border, text and hover background)
+        Button Tinted(string text, string line, string fore, string hover, Action click)
+        {
+            var b = U.Btn(text, "Small", (a, e) => click()); b.Style = U.St("Tinted"); b.Margin = new Thickness(6, 0, 0, 0);
+            b.SetResourceReference(Control.BorderBrushProperty, line); b.SetResourceReference(Control.ForegroundProperty, fore);
+            b.SetResourceReference(FrameworkElement.TagProperty, hover);
+            return b;
+        }
         static FrameworkElement LeftAl(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Left; return e; }
         static TextBlock Right(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Right; t.TextAlignment = TextAlignment.Right; return t; }
 
@@ -331,7 +340,8 @@ namespace BcnP2P
             bool ok = wi != null && wi.Ok;
             // redrawn only when something shown changed: a selection or an open tooltip survives the 6-second refresh
             var sig = (wi == null ? "null" : wi.Ok + "|" + wi.Error + "|" + wi.Spendable + "|" + wi.Pending + "|" + wi.PendingBlocks + "|" + wi.Escrow + "|" + wi.EscrowCount + "|" + wi.Claimable + "|" + wi.Height + "|" + wi.NodeHeight + "|" + wi.Synced + "|" + wi.StalledMin + "|" + wi.Address + "|" + (wi.Ops == null ? -1 : wi.Ops.Count) + (wi.Ops != null && wi.Ops.Count > 0 ? wi.Ops[0].Tx + wi.Ops[0].Confirmed : ""))
-                + "|" + Protocols.SwapEnabled + "|" + (bsxBal == null ? "-" : string.Join(",", bsxBal.Select(k => k.Key + k.Value))) + "|" + (bsxAddr == null ? "" : string.Join(",", bsxAddr.Values)) + "|" + L.Code;
+                + "|" + Protocols.SwapEnabled + "|" + (bsxBal == null ? "-" : string.Join(",", bsxBal.Select(k => k.Key + k.Value))) + "|" + (bsxAddr == null ? "" : string.Join(",", bsxAddr.Values)) + "|" + L.Code
+                + "|" + bsxBalLoading + "|" + (bsxBalAt == DateTime.MinValue) + "|" + string.Join(",", Trades().Where(t => Json.S(t, "proto") == "swap").Select(t => Json.S(t, "state")));
             if (sig == walSig) return;
             walSig = sig;
             walSendCard.Visibility = ok && TestWallet.Wanted(S) ? Visibility.Visible : Visibility.Collapsed;
@@ -382,15 +392,31 @@ namespace BcnP2P
             if (BsxLocal.Available || Protocols.SwapEnabled)
             {
                 var gh = new DockPanel();
-                // "Open BasicSwap" and, for the BasicSwap of this archive while it answers, "Stop" beside it
-                var btns = U.H(0, RowBtn(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl)));
-                if (BsxLocal.InUse(S) && bsxBal != null) btns.Children.Add(RowBtn(L.T("bsx.stop.t"), StopBsx));
-                // BasicSwap's own buttons apart from the wallets' row buttons: filled with the palette's blue
-                foreach (var c in btns.Children.OfType<Button>())
+                // BasicSwap's state and its buttons (design review 03.12): a dot with "running" / "swap in progress" / "stopped",
+                // "Open BasicSwap" outlined like the row buttons, "Stop" outlined red (off while a swap or a swap offer is
+                // open), "Start" outlined green when the BasicSwap of this archive is stopped
+                bool mine = BsxLocal.InUse(S), up = bsxBal != null, known = up || (!bsxBalLoading && bsxBalAt != DateTime.MinValue);
+                bsxStopped = mine && known && !up;
+                var tr = Trades(); int running = tr.Count(SwapRunning), openOffers = tr.Count(t => Json.S(t, "proto") == "swap" && Json.S(t, "state") == "SWAP_OFFER");
+                var btns = U.H(0);
+                if (known && Protocols.SwapEnabled)
                 {
-                    c.SetResourceReference(Control.BackgroundProperty, "InfoBg"); c.SetResourceReference(Control.BorderBrushProperty, "Info");
-                    c.SetResourceReference(Control.ForegroundProperty, "InfoText"); c.FontWeight = FontWeights.SemiBold;
+                    string st = !up ? "BsxOff" : running > 0 ? "BsxBusy" : "BsxRun";
+                    var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                    dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, st);
+                    var stT = U.T(L.T(!up ? "bsx.st.off" : running > 0 ? "bsx.st.busy" : "bsx.st.run"), 12, "Muted"); stT.SetResourceReference(TextBlock.ForegroundProperty, st);
+                    stT.VerticalAlignment = VerticalAlignment.Center; stT.Margin = new Thickness(0, 0, 6, 0);
+                    btns.Children.Add(dot); btns.Children.Add(stT);
                 }
+                if (up || !mine) btns.Children.Add(RowBtn(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl)));
+                if (mine && up)
+                {
+                    var stop = Tinted(L.T("bsx.stop.t"), "StopLine", "StopText", "StopHover", StopBsx);
+                    // while a swap runs or a swap offer is open it is off, and says why
+                    if (running > 0 || openOffers > 0) { stop.IsEnabled = false; stop.ToolTip = L.F("bsx.stop.no", running, openOffers); ToolTipService.SetShowOnDisabled(stop, true); }
+                    btns.Children.Add(stop);
+                }
+                if (bsxStopped) btns.Children.Add(Tinted(L.T("bsx.restart"), "StartLine", "StartText", "StartHover", EnableSwaps));
                 btns.VerticalAlignment = VerticalAlignment.Center; btns.Margin = new Thickness(10, 0, 0, 0);
                 DockPanel.SetDock(btns, Dock.Right); gh.Children.Add(btns);
                 var gt = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 }; gt.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
@@ -403,7 +429,9 @@ namespace BcnP2P
                 if (!Protocols.SwapEnabled)
                     walAccounts.Children.Add(TRow(new double[] { 1, -1 }, new UIElement[] { Wrap(U.T(L.T("bsx.wal.off"), 12, "Muted")), RowBtn(L.T("bsx.enable"), EnableSwaps) }));
                 else if (bsxBal == null)
-                    walAccounts.Children.Add(TRow(new double[] { 1, -1 }, new UIElement[] { Wrap(U.T(bsxBalLoading || bsxBalAt == DateTime.MinValue ? L.T("wal.loading") : L.T("bsx.wal.none"), 12, bsxBalLoading ? "Muted" : "Warn")), BsxLocal.Available ? RowBtn(L.T("bsx.restart"), EnableSwaps) : null }));
+                    walAccounts.Children.Add(TRow(new double[] { 1, -1 }, new UIElement[] { Wrap(U.T(bsxBalLoading || bsxBalAt == DateTime.MinValue ? L.T("wal.loading") : L.T(bsxStopped ? "bsx.wal.stopped" : "bsx.wal.none"), 12, bsxBalLoading ? "Muted" : "Warn")),
+                        // "Start" is in the header row when it is this archive's BasicSwap
+                        BsxLocal.Available && !bsxStopped ? RowBtn(L.T("bsx.restart"), EnableSwaps) : null }));
                 else
                     foreach (var k in new[] { "BCN", "LTC", "BTC" })
                     {

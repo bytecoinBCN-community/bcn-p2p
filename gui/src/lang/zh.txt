@@ -670,3 +670,7 @@ bsx.stopped = BasicSwap 已停止。可通过“启动 BasicSwap”再次启动�
 bsx.stop.slow = BasicSwap 3 分钟内未停止。请自行关闭其“BasicSwap BCN”窗口。
 wd2.pending.short = 确认中：{0} BCN
 wd2.claim = 可领取
+bsx.st.run = BasicSwap 运行中
+bsx.st.busy = 互换进行中
+bsx.st.off = 已停止
+bsx.wal.stopped = BasicSwap 已停止：在您启动它之前，互换钱包和互换不可用。

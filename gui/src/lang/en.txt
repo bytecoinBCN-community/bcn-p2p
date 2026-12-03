@@ -670,3 +670,7 @@ bsx.stopped = BasicSwap stopped. Start it again with "Start BasicSwap".
 bsx.stop.slow = BasicSwap has not stopped in 3 minutes. Close its window "BasicSwap BCN" yourself.
 wd2.pending.short = Confirming: {0} BCN
 wd2.claim = Can be taken
+bsx.st.run = BasicSwap is running
+bsx.st.busy = swap in progress
+bsx.st.off = stopped
+bsx.wal.stopped = BasicSwap is stopped: swap wallets and swaps are unavailable until you start it.

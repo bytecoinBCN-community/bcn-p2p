@@ -173,7 +173,7 @@ Trade panel: the actions are fixed under the scrolled part, the sum to pay is la
 
 The same languages and mechanism as BCN Wallet (`../../bcn-wallet-gui`):
 - **Languages.** Українська, English, Español, Português, Türkçe, Bahasa Indonesia, Tiếng Việt, 中文.
-- **Files.** One `src/lang/<code>.txt` per language: `key = value` lines, `\n` for a line break, `{0}` for a value. 639 keys each.
+- **Files.** One `src/lang/<code>.txt` per language: `key = value` lines, `\n` for a line break, `{0}` for a value. 643 keys each.
 - **Build.** `build.ps1` embeds every file in the exe.
 - **Fallback.** A missing key falls back to English, then to the key itself.
 - **Overrides.** A `lang\<code>.txt` next to the exe overrides or adds a translation without a rebuild.
