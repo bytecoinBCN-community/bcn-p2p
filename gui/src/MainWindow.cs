@@ -60,6 +60,13 @@ namespace BcnP2P
             Content = BuildRoot();
             ThreadPool.QueueUserWorkItem(_ => { var err = TestWallet.Start(S); if (err != null) Dispatcher.BeginInvoke(new Action(() => Toast(L.T("toast.error") + " " + err, 12))); });
             Closed += (a, b) => TestWallet.Stop();
+            // closing while a swap runs: said once, with what keeps working (BasicSwap) and what does not (sleep guard)
+            Closing += (a, e) =>
+            {
+                if (closeConfirmed || swapsRunning == 0) return;
+                e.Cancel = true;
+                ShowModal(L.T("guard.close.t"), L.F("guard.close.q", swapsRunning), null, L.T("guard.close.ok"), _ => { closeConfirmed = true; Dispatcher.BeginInvoke(new Action(Close)); return true; });
+            };
             AppDomain.CurrentDomain.ProcessExit += (a, b) => TestWallet.Stop();
             StateChanged += (a, b) => { rootBorder.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0); };
             SourceInitialized += (a, b) => { try { int round = 2; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 33, ref round, 4); } catch { } };
@@ -111,9 +118,49 @@ namespace BcnP2P
 
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+        // ============================================================ swap guard
+        // While a swap runs: the PC must not fall asleep (BasicSwap has to answer and claim in time) and BasicSwap must
+        // be running. Asked for on 03.12.2026: a sleeping PC or a closed BasicSwap window paused the swap with nobody told.
+        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+        const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x00000001;
+        volatile int swapsRunning; bool closeConfirmed;
+        static bool SwapRunning(Dictionary<string, object> t)
+        {
+            var st = Json.S(t, "state");
+            return Json.S(t, "proto") == "swap" && st != "SWAP_OFFER" && !Engine.SwapFinished(st);
+        }
+        void StartSwapGuard()
+        {
+            var g = new Thread(() =>
+            {
+                bool awake = false; DateTime lastStart = DateTime.MinValue;
+                while (true)
+                {
+                    try
+                    {
+                        int n = E.Trades().Count(SwapRunning);
+                        swapsRunning = n;
+                        // the request belongs to this thread and lasts until it is changed here
+                        if (n > 0 && !awake) { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED); awake = true; }
+                        else if (n == 0 && awake) { SetThreadExecutionState(ES_CONTINUOUS); awake = false; }
+                        if (n > 0 && BsxLocal.InUse(S) && BsxLocal.Prepared && !BsxLocal.Running() && (DateTime.UtcNow - lastStart).TotalMinutes > 3)
+                        {
+                            lastStart = DateTime.UtcNow;
+                            Dispatcher.BeginInvoke(new Action(() => Toast("⚠ " + L.T("guard.bsx.restart"), 30)));
+                            BsxLocal.Start();
+                        }
+                    }
+                    catch { }
+                    Thread.Sleep(30000);
+                }
+            }) { IsBackground = true };
+            g.Start();
+        }
+
         // ============================================================ background
         void StartLoop()
         {
+            StartSwapGuard();
             var th = new Thread(() =>
             {
                 while (true)
@@ -705,6 +752,7 @@ namespace BcnP2P
                 line(L.F("swap.timer", DateTimeOffset.FromUnixTimeSeconds(refundAt).LocalDateTime.ToString("g"), Ago2(refundAt)), "Muted");
             if (Json.S(t, "bsx_error") != null) line(L.F("swap.error", Json.S(t, "bsx_error")), "Bad");
             if (st == "SWAP_ERROR") line("⚠ " + L.T("swap.errstate"), "Bad");
+            if (SwapRunning(t)) line(L.T("guard.awake"), "Muted");
             line(L.F("swap.ids", (Json.S(t, "bsx_offer") ?? "").Length > 12 ? Json.S(t, "bsx_offer").Substring(0, 12) + "…" : "—",
                 (Json.S(t, "bsx_bid") ?? "").Length > 12 ? Json.S(t, "bsx_bid").Substring(0, 12) + "…" : "—"), "Muted");
             line(L.T("swap.note"), "Muted");
