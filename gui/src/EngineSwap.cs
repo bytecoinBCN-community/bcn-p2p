@@ -36,6 +36,15 @@ namespace BcnP2P
             return o;
         }
 
+        // Sends coins out of a BasicSwap wallet; returns the txid. BCN takes "sweepall" (the whole balance), the script
+        // coins "subfee" (the fee comes out of the amount: used for "all", so the whole balance can leave).
+        public string Withdraw(string coin, string address, string amount, bool all)
+        {
+            var body = new Dictionary<string, object> { { "address", address }, { "value", amount } };
+            if (coin == "BCN") body["sweepall"] = all; else body["subfee"] = all;
+            return Json.S(Json.Obj(Call("wallets/" + coin.ToLowerInvariant() + "/withdraw", body)), "txid");
+        }
+
         // spendable balance and deposit address of one BasicSwap wallet (ticker as in the app: BCN, LTC, BTC)
         public decimal Balance(string coin, out string address)
         {
@@ -100,6 +109,23 @@ namespace BcnP2P
         // left in the BasicSwap wallet for the network fees of the lock transaction
         public const decimal SwapBcnFee = 0.01m;
         public static readonly Dictionary<string, decimal> SwapCoinFee = new Dictionary<string, decimal> { { "BTC", 0.0001m }, { "LTC", 0.0001m } };
+
+        // Coins out of the swap wallets (Wallet page, "Withdraw"): to the user's BCN wallet or any address.
+        // amount null = everything. Refused while a swap of this app is running: its coins may still be needed.
+        public string SwapWithdraw(string coin, string address, string amount)
+        {
+            address = (address ?? "").Trim();
+            bool all = string.IsNullOrEmpty(amount);
+            if (address.Length < 20 || !System.Text.RegularExpressions.Regex.IsMatch(address, @"\A[A-Za-z0-9]+\z")) throw new Exception("withdraw: bad address");
+            if (coin == "BCN" && !System.Text.RegularExpressions.Regex.IsMatch(address, @"\A(2|bcnZ)[A-Za-z0-9]{90,120}\z")) throw new Exception("withdraw: bad address");
+            if (!all && Amounts.Parse(amount, coin) == null) throw new Exception("withdraw: bad amount");
+            if (Trades().Any(t => G(t, "proto") == "swap" && !SwapFinished(G(t, "state")) && G(t, "state") != "SWAP_OFFER"))
+                throw new Exception("withdraw: a swap is running");
+            var bsx = Bsx(); string dep;
+            var have = bsx.Balance(coin, out dep);
+            if (have <= 0) throw new Exception("withdraw: nothing to send");
+            return bsx.Withdraw(coin, address, all ? have.ToString("0.########", CultureInfo.InvariantCulture) : amount, all);
+        }
 
         // Said before BasicSwap is asked, in words the app can translate: the minimum, and the coins this side must lock.
         // iPay: "BCN" when this side locks BCN, otherwise the coin.
@@ -205,6 +231,9 @@ namespace BcnP2P
             if (s.Contains("pre-refund") || s.Contains("tx recovered") || s.Contains("sending mercy") || s.Contains("recovering"))
                 return "SWAP_REFUNDING";
             if (s.Contains("swiped")) return "SWAP_SWIPED";
+            // BasicSwap "Error" waits for the user: it can be fixed and the swap goes on (03.12.2026: walletd path),
+            // so it is not the end of the swap and the app keeps following it
+            if (s == "error") return "SWAP_ERROR";
             if (s.Contains("failed") || s.Contains("timed-out") || s.Contains("abandoned") || s.Contains("error") || s.Contains("rejected") || s.Contains("expired"))
                 return s.Contains("refunded") ? "SWAP_REFUNDED" : "SWAP_FAILED";
             if (s == "completed") return "SWAP_DONE";
@@ -224,7 +253,9 @@ namespace BcnP2P
         {
             // a swiped swap is over for the user, but BasicSwap may still send or use the mercy output: keep reading it
             var st0 = G(t, "state");
-            if ((SwapFinished(st0) && st0 != "SWAP_SWIPED") || string.IsNullOrEmpty(S.BasicSwapUrl)) return;
+            // marked failed by an earlier version only because BasicSwap said "Error": followed again
+            bool errFailed = st0 == "SWAP_FAILED" && string.Equals(G(t, "bsx_state"), "Error", StringComparison.OrdinalIgnoreCase);
+            if ((SwapFinished(st0) && st0 != "SWAP_SWIPED" && !errFailed) || string.IsNullOrEmpty(S.BasicSwapUrl)) return;
             var bsx = Bsx();
             if (G(t, "bsx_bid") == null)
             {
@@ -245,8 +276,12 @@ namespace BcnP2P
             {
                 t["bsx_state"] = bs;
                 var st = SwapStage(bs); var cur = G(t, "state");
-                // steps only move forward; refund/failure states always apply, and nothing leads back from them
-                if (SwapRefundPath(st)) t["state"] = st;
+                bool fromError = cur == "SWAP_ERROR" || errFailed;
+                // steps only move forward; refund/failure states always apply, and nothing leads back from them;
+                // out of an error the swap goes back to the step BasicSwap reports
+                if (st == "SWAP_ERROR") t["state"] = "SWAP_ERROR";
+                else if (SwapRefundPath(st)) t["state"] = st;
+                else if (fromError) t["state"] = t["swap_reached"] = SwapRank(st) >= SwapRank(G(t, "swap_reached") ?? "SWAP_BID") ? st : G(t, "swap_reached");
                 else if (!SwapRefundPath(cur) && SwapRank(st) > SwapRank(cur)) t["state"] = t["swap_reached"] = st;
                 LogT(t, "BasicSwap: " + bs);
             }

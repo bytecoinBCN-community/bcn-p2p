@@ -132,11 +132,51 @@ namespace BcnP2P
                 string ad; if (bsxAddr == null || !bsxAddr.TryGetValue(k, out ad) || ad == "") continue;
                 var box = new TextBox { Text = ad, IsReadOnly = true, Style = U.St("Field"), FontFamily = U.Mono, FontSize = 11, TextWrapping = TextWrapping.Wrap };
                 var cp = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(ad); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
-                cp.HorizontalAlignment = HorizontalAlignment.Left;
-                var row = U.V(4, box, cp); row.Margin = new Thickness(0, 0, 0, 10);
+                var kk = k; var have = bsxBal[k];
+                var wd = U.Btn(L.T("wd.btn"), "Small", (a, b) => ShowWithdraw(kk, have));
+                wd.IsEnabled = have > 0; wd.ToolTip = L.F("wd.tip", kk); ToolTipService.SetShowOnDisabled(wd, true);
+                var btns = U.H(8, cp, wd); btns.HorizontalAlignment = HorizontalAlignment.Left;
+                var row = U.V(4, box, btns); row.Margin = new Thickness(0, 0, 0, 10);
                 bsxRows.Children.Add(row);
             }
         }
+
+        // "Withdraw" from a swap wallet: BCN goes to the BCN wallet of this app by default (its address filled in)
+        void ShowWithdraw(string coin, decimal have)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(U.H2(L.F("wd.t", coin)));
+            sp.Children.Add(Wrap(U.T(L.F("wd.avail", coin == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have), coin), 13, "Muted")));
+            var addr = U.Field(coin == "BCN" && wi != null && wi.Ok && !string.IsNullOrEmpty(wi.Address) ? wi.Address : "", L.T("wd.addr"));
+            addr.FontFamily = U.Mono; addr.FontSize = 12; addr.TextWrapping = TextWrapping.Wrap;
+            var amt = U.Field("", L.T("create.amount")); amt.Width = 260;
+            var all = new CheckBox { Content = L.F("wd.all", coin == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have), coin), IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
+            all.SetResourceReference(Control.ForegroundProperty, "Text");
+            Action sync = () => { amt.IsEnabled = all.IsChecked != true; if (all.IsChecked == true) amt.Text = ""; };
+            all.Checked += (a, b) => sync(); all.Unchecked += (a, b) => sync(); sync();
+            var la = U.Labeled(L.T("wd.addr"), addr, coin == "BCN" ? L.T("wd.addr.bcn") : L.F("wd.addr.coin", coin)); la.Margin = new Thickness(0, 14, 0, 0);
+            var lm = U.Labeled(L.T("create.amount"), U.V(4, amt, all)); lm.Margin = new Thickness(0, 12, 0, 0);
+            sp.Children.Add(la); sp.Children.Add(lm);
+            // coins of offers that are still open are not set aside by BasicSwap: said, so an offer is not left unfunded
+            int open = Trades().Count(t => Json.S(t, "proto") == "swap" && Json.S(t, "state") == "SWAP_OFFER");
+            if (open > 0) { var w = Wrap(U.T("⚠ " + L.F("wd.open", open), 12, "Warn")); w.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(w); }
+            var go = U.Btn(L.T("wd.go"), "Primary", (a, b) =>
+            {
+                var ad = addr.Text.Trim(); bool amb; var v = all.IsChecked == true ? null : Amounts.Typed(amt.Text, coin, out amb);
+                if (ad.Length < 20 || (all.IsChecked != true && (v == null || v.Value <= 0 || v.Value > have))) { Toast(L.T("wd.bad"), 8); return; }
+                var amount = v == null ? null : Amounts.Text(v.Value);
+                CloseModal();
+                string txid = null;
+                Bg(L.T("toast.sending"), () => { txid = E.SwapWithdraw(coin, ad, amount); },
+                   () => { bsxBalAt = DateTime.MinValue; bsxRowsSig = null; Inform(L.T("wd.done.t"), L.F("wd.done", amount ?? L.T("wd.everything"), coin, txid ?? "—")); FillBsxRows(); }, true);
+            });
+            var cancel = U.Btn(L.T("btn.cancel"), "Secondary", (a, b) => CloseModal());
+            var bt = U.H(10, cancel, go); bt.HorizontalAlignment = HorizontalAlignment.Right; bt.Margin = new Thickness(0, 22, 0, 0);
+            sp.Children.Add(bt);
+            modalCard.Child = sp; overlay.Visibility = Visibility.Visible;
+        }
+
+        List<Dictionary<string, object>> Trades() { try { return E.Trades(); } catch { return new List<Dictionary<string, object>>(); } }
 
         void FillWallet()
         {

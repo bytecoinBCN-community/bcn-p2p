@@ -222,6 +222,9 @@ namespace BcnP2P
             if (snf.Success) return L.F("swap.nofunds", Fmt(snf.Groups[1].Value), snf.Groups[2].Value, Fmt(snf.Groups[3].Value));
             if (err.Contains("BasicSwap:") && err.Contains("timed out")) return L.T("bsx.busy");
             if (err.Contains("the offer has been taken already")) return L.T("err.taken");
+            if (err.Contains("withdraw: a swap is running")) return L.T("wd.running");
+            if (err.Contains("withdraw: bad")) return L.T("wd.bad");
+            if (err.Contains("withdraw: nothing to send")) return L.T("wd.none");
             if (err.Contains("one payout per day to one address")) { var p = Pending(); return L.T("tw.err.day") + (p > 0 ? " " + L.F("bal.pending", Engine.Bcn(p)) : ""); }
             var pend = System.Text.RegularExpressions.Regex.Match(err, @"escrow has no spendable BCN yet \(pending ([0-9.]+)\)");
             if (pend.Success) return pend.Groups[1].Value == "0" ? L.T("claim.none") : L.F("claim.wait", pend.Groups[1].Value);
@@ -655,7 +658,7 @@ namespace BcnP2P
 
             // off the normal path the steps show how far the swap got before it stopped
             bool refundPath = Engine.SwapRefundPath(st);
-            int rk = refundPath ? Math.Max(1, Engine.SwapRank(Json.S(t, "swap_reached") ?? "SWAP_BID")) : Engine.SwapRank(st);
+            int rk = refundPath || st == "SWAP_ERROR" ? Math.Max(1, Engine.SwapRank(Json.S(t, "swap_reached") ?? "SWAP_BID")) : Engine.SwapRank(st);
             // which chain locks first: BasicSwap always locks the script coin (BTC/LTC) first, then BCN
             var steps = new[] { L.T("swap.s1"), L.F("swap.s2", coin), L.T("swap.s3"), L.T("swap.s4") };
             var done = new[] { rk >= 1 && st != "SWAP_OFFER", rk >= 2, rk >= 3, st == "SWAP_DONE" };
@@ -701,6 +704,7 @@ namespace BcnP2P
             if (refundAt > 0 && !refundPath && !Finished(st) && rk >= 2)
                 line(L.F("swap.timer", DateTimeOffset.FromUnixTimeSeconds(refundAt).LocalDateTime.ToString("g"), Ago2(refundAt)), "Muted");
             if (Json.S(t, "bsx_error") != null) line(L.F("swap.error", Json.S(t, "bsx_error")), "Bad");
+            if (st == "SWAP_ERROR") line("⚠ " + L.T("swap.errstate"), "Bad");
             line(L.F("swap.ids", (Json.S(t, "bsx_offer") ?? "").Length > 12 ? Json.S(t, "bsx_offer").Substring(0, 12) + "…" : "—",
                 (Json.S(t, "bsx_bid") ?? "").Length > 12 ? Json.S(t, "bsx_bid").Substring(0, 12) + "…" : "—"), "Muted");
             line(L.T("swap.note"), "Muted");
