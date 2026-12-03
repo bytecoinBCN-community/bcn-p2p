@@ -380,8 +380,12 @@ namespace BcnP2P
                 // "Open BasicSwap" and, for the BasicSwap of this archive while it answers, "Stop" beside it
                 var btns = U.H(0, RowBtn(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl)));
                 if (BsxLocal.InUse(S) && bsxBal != null) btns.Children.Add(RowBtn(L.T("bsx.stop.t"), StopBsx));
-                // the same background as the buttons in the rows (this row is lighter, transparent buttons looked different)
-                foreach (var c in btns.Children.OfType<Button>()) c.SetResourceReference(Control.BackgroundProperty, "Card");
+                // BasicSwap's own buttons apart from the wallets' row buttons: filled with the palette's blue
+                foreach (var c in btns.Children.OfType<Button>())
+                {
+                    c.SetResourceReference(Control.BackgroundProperty, "InfoBg"); c.SetResourceReference(Control.BorderBrushProperty, "Info");
+                    c.SetResourceReference(Control.ForegroundProperty, "InfoText"); c.FontWeight = FontWeights.SemiBold;
+                }
                 btns.VerticalAlignment = VerticalAlignment.Center; btns.Margin = new Thickness(10, 0, 0, 0);
                 DockPanel.SetDock(btns, Dock.Right); gh.Children.Add(btns);
                 var gt = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 }; gt.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
