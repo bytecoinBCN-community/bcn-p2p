@@ -665,7 +665,17 @@ namespace BcnP2P
                 var box = U.V(0, lt, bar, hint); box.Margin = new Thickness(24, 90, 24, 24); box.HorizontalAlignment = HorizontalAlignment.Center; box.MaxWidth = 420;
                 offerRows.Children.Add(box);
             }
-            else if (shown.Count == 0 && !relayOk) offersInfo.Text = "⚠ " + L.T("offers.deadrelay");   // not "no offers": nobody answered
+            else if (shown.Count == 0 && !relayOk)
+            {
+                // not "no offers": nobody answered. Said in the middle, large, with a retry (a line at the bottom was missed)
+                offersInfo.Text = "";
+                var ot = Wrap(U.T("⚠ " + L.T("offers.offline.t"), 18, "Warn", true)); ot.TextAlignment = TextAlignment.Center;
+                var od = Wrap(U.T(L.T("offers.deadrelay"), 14, "Text")); od.TextAlignment = TextAlignment.Center; od.Margin = new Thickness(0, 10, 0, 0);
+                var retry = U.Btn(L.T("offers.retry"), "Secondary", (a, b) => { lastOffers = DateTime.MinValue.AddTicks(1); Toast(L.T("offers.retrying"), 6); });
+                retry.HorizontalAlignment = HorizontalAlignment.Center; retry.Margin = new Thickness(0, 16, 0, 0);
+                var ob = U.V(0, ot, od, retry); ob.Margin = new Thickness(24, 90, 24, 24); ob.HorizontalAlignment = HorizontalAlignment.Center; ob.MaxWidth = 460;
+                offerRows.Children.Add(ob);
+            }
             else if (list.Count == 0 && far > 0 && !showFar)
                 offersInfo.Text = L.F("offers.count2", 0, shown.Count, S.Relays.Count);   // the hidden-offers box below says why
             else if (list.Count == 0)
@@ -679,6 +689,14 @@ namespace BcnP2P
             }
             else offersInfo.Text = L.F("offers.count2", list.Count, shown.Count, S.Relays.Count);
             offersInfo.Visibility = offersInfo.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+            // offers already on screen while the relays stopped answering: they may be gone, said on top
+            if (shown.Count > 0 && !relayOk)
+            {
+                var sw = Wrap(U.T("⚠ " + L.T("offers.stale"), 14, "Warn", true));
+                var sb2 = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 10, 16, 10), Margin = new Thickness(16, 14, 16, 6), BorderThickness = new Thickness(1), Child = sw };
+                sb2.SetResourceReference(Border.BackgroundProperty, "WarnBg"); sb2.SetResourceReference(Border.BorderBrushProperty, "Warn");
+                offerRows.Children.Insert(0, sb2);
+            }
             if (far > 0)
             {
                 // a box of its own, in reading size: hidden offers must not look like "no offers"

@@ -54,6 +54,8 @@ namespace BcnP2P
             if (wi != null && wi.Escrow > 0) U.Add(navCard, Wrap(U.T(L.F("wal.escrow", BcnT(wi.Escrow), wi.EscrowCount), 11, "Muted")), 4);
             if (wi != null && wi.Claimable > 0) U.Add(navCard, Wrap(U.T(L.F("wal.claimable", BcnT(wi.Claimable)), 11, "Good")), 4);
             if (wi != null && wi.Ok && wi.StalledMin > 0) U.Add(navCard, Wrap(U.T("⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight), 11, "Bad", true)), 4);
+            // node height 0 = the node did not answer (no internet): "Syncing 3674031 / 0" said nothing
+            else if (wi != null && wi.Ok && !wi.Synced && wi.NodeHeight <= 0) U.Add(navCard, Wrap(U.T("⚠ " + L.T("wal.nonode"), 11, "Warn")), 4);
             else if (wi != null && wi.Ok && !wi.Synced) U.Add(navCard, Wrap(U.T(L.F("wal.syncing", wi.Height, wi.NodeHeight), 11, "Muted")), 4);
         }
 
@@ -210,7 +212,7 @@ namespace BcnP2P
                 if (wi.Claimable > 0) walBal.Children.Add(Line2(L.T("wal.toclaim"), BcnT(wi.Claimable) + " BCN", "Good"));
                 if (ok) walBal.Children.Add(Line2(L.T("wal.total"), BcnT(wi.Spendable + wi.Pending + wi.Escrow + wi.Claimable) + " BCN", "Text"));
             }
-            walState.Text = wi == null || wi.Error == "nowallet" ? S.Walletd : (wi.StalledMin > 0 ? "⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight) : L.F(wi.Synced ? "wal.synced" : "wal.syncing", wi.Height, wi.NodeHeight)) + "\n" + S.Walletd;
+            walState.Text = wi == null || wi.Error == "nowallet" ? S.Walletd : (wi.StalledMin > 0 ? "⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight) : !wi.Synced && wi.NodeHeight <= 0 ? "⚠ " + L.T("wal.nonode") : L.F(wi.Synced ? "wal.synced" : "wal.syncing", wi.Height, wi.NodeHeight)) + "\n" + S.Walletd;
             walState.SetResourceReference(TextBlock.ForegroundProperty, wi != null && wi.StalledMin > 0 ? "Bad" : "Muted");
             walAddrCard.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
             walSendCard.Visibility = ok && TestWallet.Wanted(S) ? Visibility.Visible : Visibility.Collapsed;
