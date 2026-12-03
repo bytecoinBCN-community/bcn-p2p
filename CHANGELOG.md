@@ -2,6 +2,30 @@
 
 ## Unreleased (next build)
 
+- Interface redesign from the design handoff (03.12.2026), 8 languages:
+  - Every page: the connected wallet in the menu (state dot, name, short address, sync bar; "Connect" when it does not
+    answer; details on click), the experimental-network warning short in the title bar, a counter of active trades on
+    *My trades*, network · block on its own line.
+  - *Wallet* (variant A): one balance strip (available / confirming / in escrow / sync), a table of accounts (main BCN
+    and the swap wallets with their actions in the row), a table of operations with the fee in its own column; the QR
+    code behind "Receive".
+  - *My trades*: tabs with counters (All · N / Active · N / Finished · N), statuses as coloured pills, grey monospace
+    trade hashes with role and mode; the trade panel has "Trade #… / mode · created …" with a status pill ("In progress
+    · step N of 4"), a "You give → You get" box (swaps), the 4 steps as one horizontal bar (escrow and swap), a "Now" box
+    for swaps, the refund time and a keep-open warning; BasicSwap's raw state moved into the collapsed technical details.
+    The trade panel always shows a trade of the visible list (a trade hidden by the tab was shown beside another one).
+    A withdrawn offer reads "Offer withdrawn" (was "Withdrawn", read as a cancelled trade).
+  - *Create offer*: form on the left, "Summary" card on the right (sell/get, price, mode, arbiter, fee, valid, "Paid
+    from: <wallet> · <address>", swap limits, the publish button and its warning); side and mode in one row; the market
+    price in the total's label; −5% / Market / +5%; coins in two rows.
+  - *Offers*: one row of filters (direction, mode, a coin list) and a "+ Create offer" button (the menu item stays); the
+    market card without "Volume $0" and "0%", and names the source that does not answer instead of "source errors";
+    the "Your move" card links to the active trades.
+  - *Profile*: "how others see you" card with a "new member" badge and "To offers"; stats in one row; "No reviews yet";
+    keys shortened, each with copy, and "Copy both for an arbiter".
+  - *Settings*: four cards in two columns (Appearance with a language list, Arbiters and Wallet and files with
+    "Browse…", Network); a dot and a word beside relays, node and walletd.
+  - A drop-down list style in the app's colours (light and dark).
 - Offers load on their own thread right after the start, no longer after the whole trade sync: on some computers the
   list stayed empty for about two minutes.
 - While the first offers load, the table says so in the middle, with a moving bar and a hint about slow relays

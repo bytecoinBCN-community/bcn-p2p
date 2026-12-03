@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -28,41 +29,123 @@ namespace BcnP2P
             return wi.PendingBlocks > 0 ? t + " " + L.F("wal.ready", wi.PendingBlocks, wi.PendingBlocks * 2) : t;
         }
 
+        // "Connected wallet" block under the logo, on every page (design 03.12.2026): state dot, wallet name, short address,
+        // balance; syncing / not connected / test network said in the block itself; a click opens the details.
+        Border navCardBorder;
         UIElement BuildNavCard()
         {
             navCard = new StackPanel();
-            var b = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 14), Child = navCard, Cursor = Cursors.Hand };
-            b.SetResourceReference(Border.BackgroundProperty, "Bg"); b.SetResourceReference(Border.BorderBrushProperty, "Line");
-            b.MouseLeftButtonUp += (a, c) => navs[5].IsChecked = true;
-            b.ToolTip = L.T("wal.open");
-            return b;
+            navCardBorder = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 11), Margin = new Thickness(0, 0, 0, 14), Child = navCard, Cursor = Cursors.Hand };
+            navCardBorder.SetResourceReference(Border.BackgroundProperty, "Bg"); navCardBorder.SetResourceReference(Border.BorderBrushProperty, "Line");
+            navCardBorder.MouseLeftButtonUp += (a, c) => ShowWalletDetails();
+            AutomationProperties.SetName(navCardBorder, L.T("wd2.title"));
+            return navCardBorder;
         }
+
+        string WalletName() { return S.Walletd == BcnWalletLink.Name ? BcnWalletLink.Name : (S.Walletd ?? "").Replace("http://", "").Replace("https://", ""); }
+        static string ShortAddr(string a, int head = 8, int tail = 6) { return string.IsNullOrEmpty(a) || a.Length <= head + tail + 1 ? a ?? "" : a.Substring(0, head) + "…" + a.Substring(a.Length - tail); }
+        bool WalletSyncing() { return wi != null && wi.Ok && !wi.Synced && wi.NodeHeight > 0; }
 
         void FillNavCard()
         {
             navCard.Children.Clear();
-            navCard.Children.Add(U.T(L.T("nav.wallet2").ToUpper() + " · " + (S.Net == "main" ? L.T("net.main") : L.T("net.test")), 10, "Muted", true));
-            // no wallet is a problem to see at once (red), not a grey note; while it is still loading it stays grey
-            if (wi == null || !wi.Ok) { navCard.Children.Add(Wrap(U.T((wi != null ? "⚠ " : "") + WalletProblem(), 12, wi != null ? "Bad" : "Muted", wi != null))); }
-            else
+            bool ok = wi != null && wi.Ok, loading = wi == null;
+            string dot = loading ? "Muted" : !ok ? "Bad" : wi.StalledMin > 0 || !wi.Synced ? "Warn" : "Good";
+            navCardBorder.SetResourceReference(Border.BorderBrushProperty, !loading && !ok ? "Bad" : "Line");
+            // first line: state dot, the wallet's name, the test network marked; ">" says it opens
+            var name = U.T(ok || loading ? WalletName() : L.T("wd2.notconn"), 13, ok || loading ? "Text" : "Bad", true); name.VerticalAlignment = VerticalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis;
+            var head = new DockPanel();
+            var chev = U.T("›", 15, "Muted"); chev.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(chev, Dock.Right); head.Children.Add(chev);
+            if (S.Net != "main") { var tb = TagSmall(L.T("wd2.test"), "Accent"); DockPanel.SetDock(tb, Dock.Right); tb.Margin = new Thickness(6, 0, 6, 0); head.Children.Add(tb); }
+            var d = U.Dot(dot); d.VerticalAlignment = VerticalAlignment.Center; d.Margin = new Thickness(0, 0, 8, 0); DockPanel.SetDock(d, Dock.Left); head.Children.Add(d);
+            head.Children.Add(name);
+            navCard.Children.Add(head);
+            if (loading) { U.Add(navCard, Wrap(U.T(L.T("wal.loading"), 11, "Muted")), 4); return; }
+            if (!ok)
             {
-                U.Add(navCard, Wrap(U.T(BcnT(wi.Spendable) + " BCN", 17, "Text", true)), 4);
-                var usd = UsdtOf(wi.Spendable);
-                if (usd != null && usd > 0) navCard.Children.Add(U.T("≈ " + Market.Price(usd) + " USDT", 11, "Muted"));
-                if (wi.Pending > 0) U.Add(navCard, Wrap(U.T(PendingText(), 11, "Warn")), 4);
+                // not connected: what it means and the way to fix it, in the block itself
+                U.Add(navCard, Wrap(U.T(L.F("wd2.noanswer", WalletName()), 11, "Muted")), 4);
+                var con = U.Btn(L.T("wd2.connect"), "Primary", (a, b) => navs[4].IsChecked = true); con.Height = 30; con.FontSize = 12; con.Margin = new Thickness(0, 8, 0, 0); con.HorizontalAlignment = HorizontalAlignment.Stretch;
+                navCard.Children.Add(con);
+                return;
             }
-            if (wi != null && wi.Escrow > 0) U.Add(navCard, Wrap(U.T(L.F("wal.escrow", BcnT(wi.Escrow), wi.EscrowCount), 11, "Muted")), 4);
-            if (wi != null && wi.Claimable > 0) U.Add(navCard, Wrap(U.T(L.F("wal.claimable", BcnT(wi.Claimable)), 11, "Good")), 4);
-            if (wi != null && wi.Ok && wi.StalledMin > 0) U.Add(navCard, Wrap(U.T("⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight), 11, "Bad", true)), 4);
+            var adr = U.T(ShortAddr(wi.Address), 11, "Muted"); adr.FontFamily = U.Mono; adr.Margin = new Thickness(0, 3, 0, 0); navCard.Children.Add(adr);
+            if (WalletSyncing())
+            {
+                var st = Wrap(U.T(L.F("wal.syncing", wi.Height, wi.NodeHeight), 11, "Warn")); st.Margin = new Thickness(0, 4, 0, 0); navCard.Children.Add(st);
+                var pb = new ProgressBar { Height = 3, Minimum = 0, Maximum = Math.Max(1, wi.NodeHeight), Value = Math.Min(wi.Height, wi.NodeHeight), Margin = new Thickness(0, 4, 0, 0), BorderThickness = new Thickness(0) };
+                pb.SetResourceReference(Control.ForegroundProperty, "Warn"); pb.SetResourceReference(Control.BackgroundProperty, "Line");
+                navCard.Children.Add(pb);
+            }
+            var bal = U.T(BcnT(wi.Spendable) + " BCN", 17, WalletSyncing() ? "Muted" : "Text", true); bal.TextWrapping = TextWrapping.Wrap;
+            var usd = UsdtOf(wi.Spendable);
+            var balRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) }; balRow.Children.Add(bal);
+            if (usd != null && usd > 0) { var u = U.T("≈ " + Market.Price(usd) + " USDT", 11, "Muted"); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(6, 0, 0, 3); balRow.Children.Add(u); }
+            navCard.Children.Add(balRow);
+            if (WalletSyncing()) navCard.Children.Add(U.T(L.T("wd2.partial"), 11, "Muted"));
+            if (wi.Pending > 0) U.Add(navCard, Wrap(U.T(PendingText(), 11, "Warn")), 4);
+            if (wi.Escrow > 0) U.Add(navCard, Wrap(U.T(L.F("wal.escrow", BcnT(wi.Escrow), wi.EscrowCount), 11, "Muted")), 4);
+            if (wi.Claimable > 0) U.Add(navCard, Wrap(U.T(L.F("wal.claimable", BcnT(wi.Claimable)), 11, "Good")), 4);
+            if (wi.StalledMin > 0) U.Add(navCard, Wrap(U.T("⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight), 11, "Bad", true)), 4);
             // node height 0 = the node did not answer (no internet): "Syncing 3674031 / 0" said nothing
-            else if (wi != null && wi.Ok && !wi.Synced && wi.NodeHeight <= 0) U.Add(navCard, Wrap(U.T("⚠ " + L.T("wal.nonode"), 11, "Warn")), 4);
-            else if (wi != null && wi.Ok && !wi.Synced) U.Add(navCard, Wrap(U.T(L.F("wal.syncing", wi.Height, wi.NodeHeight), 11, "Muted")), 4);
+            else if (!wi.Synced && wi.NodeHeight <= 0) U.Add(navCard, Wrap(U.T("⚠ " + L.T("wal.nonode"), 11, "Warn")), 4);
         }
 
+        static Border TagSmall(string text, string brush)
+        {
+            var t = U.T(text, 10, brush, true);
+            var b = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), BorderThickness = new Thickness(1), Child = t, VerticalAlignment = VerticalAlignment.Center };
+            b.SetResourceReference(Border.BorderBrushProperty, brush);
+            return b;
+        }
+
+        // the block's details: full address, where the wallet is, network, block, balance; open or change it
+        void ShowWalletDetails()
+        {
+            var sp = new StackPanel();
+            bool ok = wi != null && wi.Ok;
+            var head = new DockPanel();
+            var stt = U.T(ok ? (WalletSyncing() ? L.T("wd2.syncing") : L.T("wd2.connected")) : L.T("wd2.notconn"), 12, ok ? (WalletSyncing() ? "Warn" : "Good") : "Bad", true);
+            stt.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(stt, Dock.Right); head.Children.Add(stt);
+            var hd = U.Dot(ok ? (WalletSyncing() ? "Warn" : "Good") : "Bad"); hd.VerticalAlignment = VerticalAlignment.Center; hd.Margin = new Thickness(0, 0, 8, 0); DockPanel.SetDock(hd, Dock.Left); head.Children.Add(hd);
+            head.Children.Add(U.H2(WalletName()));
+            sp.Children.Add(head);
+            if (ok && !string.IsNullOrEmpty(wi.Address))
+            {
+                U.Add(sp, U.T(L.T("wd2.address"), 12, "Muted"), 14);
+                var box = new TextBox { Text = wi.Address, IsReadOnly = true, Style = U.St("Field"), FontFamily = U.Mono, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+                var cp = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(wi.Address); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
+                cp.HorizontalAlignment = HorizontalAlignment.Left; cp.Margin = new Thickness(0, 6, 0, 0);
+                sp.Children.Add(box); sp.Children.Add(cp);
+            }
+            var grid = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+            grid.Children.Add(Line2(L.T("wd2.source"), "walletd (RPC) · " + (S.Walletd == BcnWalletLink.Name ? "BCN Wallet" : WalletName()), "Text"));
+            grid.Children.Add(Line2(L.T("wd2.net"), S.Net == "main" ? L.T("net.main") : L.T("net.test"), "Text"));
+            if (ok) grid.Children.Add(Line2(L.T("wd2.block"), wi.NodeHeight > 0 ? wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ") + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "—", "Text"));
+            if (ok) grid.Children.Add(Line2(L.T("wd2.avail"), BcnT(wi.Spendable) + " BCN", "Text"));
+            if (ok) grid.Children.Add(Line2(L.T("wd2.escrow"), BcnT(wi.Escrow) + " BCN", "Text"));
+            if (!ok) U.Add(grid, Wrap(U.T(WalletProblem(), 12, "Bad")), 4);
+            sp.Children.Add(grid);
+            var open = U.Btn(L.T("wd2.open"), "Primary", (a, b) => { CloseModal(); navs[5].IsChecked = true; });
+            var change = U.Btn(L.T("wd2.change"), "Secondary", (a, b) => { CloseModal(); navs[4].IsChecked = true; });
+            var close = U.Btn(L.T("btn.gotit"), "Secondary", (a, b) => CloseModal());
+            var bt = U.H(10, close, change, open); bt.HorizontalAlignment = HorizontalAlignment.Right; bt.Margin = new Thickness(0, 22, 0, 0);
+            sp.Children.Add(bt);
+            modalCard.Child = sp; overlay.Visibility = Visibility.Visible;
+        }
+
+        // Wallet page, design variant A (03.12.2026): a balance strip, one table of accounts (the BCN wallet of P2P trades
+        // and BasicSwap's swap wallets, actions in the row), the operations as a table; the QR code behind "Receive".
+        StackPanel walStrip, walAccounts; string walSig;
         FrameworkElement BuildWallet()
         {
             Grid content;
-            var g = PageGrid(out content, U.H1(L.T("nav.wallet2")));
+            var head = new DockPanel();
+            var recv = U.Btn("↙ " + L.T("wa.receive"), "Secondary", (a, b) => { if (wi != null && wi.Ok) ShowReceive("BCN", wi.Address, L.T("wa.main")); });
+            recv.Height = 36; DockPanel.SetDock(recv, Dock.Right); head.Children.Add(recv);
+            head.Children.Add(U.H1(L.T("nav.wallet2")));
+            var g = PageGrid(out content, head);
+            walStrip = new StackPanel(); walAccounts = new StackPanel(); walSig = null;
             walBal = new StackPanel(); walOps = new StackPanel();
             walQrFor = null;
             walState = Wrap(U.T("", 12, "Muted"));
@@ -86,17 +169,66 @@ namespace BcnP2P
             send.HorizontalAlignment = HorizontalAlignment.Left;
             var faucet = U.Btn(L.T("tw.faucet"), "Secondary", (a, b) => AskFaucet()); faucet.HorizontalAlignment = HorizontalAlignment.Left;
             walSendCard = U.Card(U.V(8, U.H2(L.T("tw.title")), Wrap(U.T(L.T("tw.hint"), 12, "Muted")), faucet, U.T(L.T("wal.send.to"), 12, "Muted"), to, U.T(L.T("create.amount"), 12, "Muted"), am, send));
-            // swaps pay from BasicSwap's own wallets: their balances and where to send coins for a swap
             bsxRows = new StackPanel();
-            var bsxCard = BsxLocal.Available || Protocols.SwapEnabled
-                ? U.Card(U.V(8, U.H2(L.T("bsx.wal.t")), Wrap(U.T(L.T("bsx.wal.hint"), 12, "Muted")), bsxRows,
-                    U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl), 13)))
-                : null;
-            var left = U.V(12, U.Card(U.V(10, walBal, walState)), walAddrCard, bsxCard, walSendCard);
-            var right = U.Card(U.V(8, U.H2(L.T("wal.ops")), walOps));
-            right.VerticalAlignment = VerticalAlignment.Top;
-            content.Children.Add(U.Scroll(U.Columns("1*", left, 16, null, "1*", right)));
+            var accCard = TableCard(walAccounts);
+            var opsHead = U.T(L.T("wal.ops"), 15, "Text", true); opsHead.Margin = new Thickness(18, 14, 18, 10);
+            var opsCard = TableCard(U.V(0, opsHead, walOps));
+            var page = U.V(14, walStrip, accCard, opsCard, walSendCard);
+            content.Children.Add(U.Scroll(page));
             return g;
+        }
+
+        // a card whose rows reach its edges (tables), unlike U.Card's padding
+        static Border TableCard(UIElement child)
+        {
+            var b = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = child };
+            b.SetResourceReference(Border.BackgroundProperty, "Card"); b.SetResourceReference(Border.BorderBrushProperty, "Line");
+            return b;
+        }
+
+        // one table row: cells in proportional columns, a line under it
+        static Border TRow(double[] widths, UIElement[] cells, bool header = false, string bg = null)
+        {
+            var gr = new Grid();
+            for (int i = 0; i < widths.Length; i++) gr.ColumnDefinitions.Add(new ColumnDefinition { Width = widths[i] < 0 ? GridLength.Auto : new GridLength(widths[i], GridUnitType.Star) });
+            for (int i = 0; i < cells.Length; i++) { if (cells[i] == null) continue; Grid.SetColumn(cells[i], i); if (cells[i] is FrameworkElement) ((FrameworkElement)cells[i]).VerticalAlignment = VerticalAlignment.Center; gr.Children.Add(cells[i]); }
+            var b = new Border { Child = gr, Padding = new Thickness(18, header ? 10 : 11, 18, header ? 10 : 11), BorderThickness = new Thickness(0, 0, 0, 1) };
+            b.SetResourceReference(Border.BorderBrushProperty, "Line");
+            if (bg != null) b.SetResourceReference(Border.BackgroundProperty, bg);
+            return b;
+        }
+
+        static TextBlock Mono(string text, double size = 12, string brush = "Muted") { var t = U.T(text, size, brush); t.FontFamily = U.Mono; return t; }
+        static TextBlock Right(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Right; t.TextAlignment = TextAlignment.Right; return t; }
+
+        // an address cut short with a copy button
+        FrameworkElement AddrCell(string address)
+        {
+            if (string.IsNullOrEmpty(address)) return U.T("—", 12, "Muted");
+            var t = Mono(ShortAddr(address, 8, 6)); t.ToolTip = address; t.VerticalAlignment = VerticalAlignment.Center;
+            var cp = U.Btn("", "Small", (a, b) => { try { Clipboard.SetText(address); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
+            cp.ToolTip = L.T("btn.copy"); cp.Padding = new Thickness(6, 0, 6, 0); cp.Margin = new Thickness(8, 0, 0, 0); AutomationProperties.SetName(cp, L.T("btn.copy"));
+            return U.H(0, t, cp);
+        }
+
+        // "Receive" / "Top up": the address in full, its QR code and a copy button, in a dialog
+        void ShowReceive(string coin, string address, string what)
+        {
+            if (string.IsNullOrEmpty(address)) return;
+            var sp = new StackPanel();
+            sp.Children.Add(U.H2(L.F("wa.recv.t", coin)));
+            sp.Children.Add(Wrap(U.T(what, 12, "Muted")));
+            var img = new Image { Width = 180, Height = 180, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 10) };
+            try { img.Source = Qr.Image(address); } catch { }
+            sp.Children.Add(img);
+            var box = new TextBox { Text = address, IsReadOnly = true, Style = U.St("Field"), FontFamily = U.Mono, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            sp.Children.Add(box);
+            if (coin == "BCN") U.Add(sp, Wrap(U.T(L.T("wal.address.hint"), 12, "Muted")), 6);
+            var cp = U.Btn(L.T("btn.copy"), "Primary", (a, b) => { try { Clipboard.SetText(address); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
+            var close = U.Btn(L.T("btn.gotit"), "Secondary", (a, b) => CloseModal());
+            var bt = U.H(10, close, cp); bt.HorizontalAlignment = HorizontalAlignment.Right; bt.Margin = new Thickness(0, 18, 0, 0);
+            sp.Children.Add(bt);
+            modalCard.Child = sp; overlay.Visibility = Visibility.Visible;
         }
 
         void AskFaucet()
@@ -118,29 +250,26 @@ namespace BcnP2P
         }
 
         StackPanel bsxRows; string bsxRowsSig;
+        // BasicSwap's balances are read in the background (every 30 s at most); the page is redrawn when they come
         void FillBsxRows()
         {
-            if (bsxRows == null) return;
-            if (Protocols.SwapEnabled && (DateTime.UtcNow - bsxBalAt).TotalSeconds > 30) LoadBsxBal(FillBsxRows);
-            var sig = !Protocols.SwapEnabled ? "off" : bsxBal == null ? "none" : string.Join("|", bsxBal.Select(k => k.Key + k.Value + (bsxAddr != null && bsxAddr.ContainsKey(k.Key) ? bsxAddr[k.Key] : "")));
-            if (sig == bsxRowsSig) return;   // redrawn only when something changed: a selection in an address box survives
-            bsxRowsSig = sig; bsxRows.Children.Clear();
-            if (!Protocols.SwapEnabled) { bsxRows.Children.Add(Wrap(U.T(L.T("bsx.wal.off"), 12, "Muted"))); return; }
-            if (bsxBal == null) { bsxRows.Children.Add(Wrap(U.T(L.T("bsx.wal.none"), 12, "Warn"))); return; }
-            foreach (var k in new[] { "BCN", "LTC", "BTC" })
-            {
-                if (!bsxBal.ContainsKey(k)) continue;
-                bsxRows.Children.Add(Line2(k, (k == "BCN" ? Fmt(Amounts.Text(bsxBal[k])) : Amounts.Text(bsxBal[k])) + " " + k, "Text"));
-                string ad; if (bsxAddr == null || !bsxAddr.TryGetValue(k, out ad) || ad == "") continue;
-                var box = new TextBox { Text = ad, IsReadOnly = true, Style = U.St("Field"), FontFamily = U.Mono, FontSize = 11, TextWrapping = TextWrapping.Wrap };
-                var cp = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(ad); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
-                var kk = k; var have = bsxBal[k];
-                var wd = U.Btn(L.T("wd.btn"), "Small", (a, b) => ShowWithdraw(kk, have));
-                wd.IsEnabled = have > 0; wd.ToolTip = L.F("wd.tip", kk); ToolTipService.SetShowOnDisabled(wd, true);
-                var btns = U.H(8, cp, wd); btns.HorizontalAlignment = HorizontalAlignment.Left;
-                var row = U.V(4, box, btns); row.Margin = new Thickness(0, 0, 0, 10);
-                bsxRows.Children.Add(row);
-            }
+            if (Protocols.SwapEnabled && (DateTime.UtcNow - bsxBalAt).TotalSeconds > 30) LoadBsxBal(() => { if (currentPage == 5) FillWallet(); });
+        }
+
+        static readonly double[] AccCols = { 1.4, 1.7, 1.3, -1 };
+        static FrameworkElement Small(string text, string brush = "Muted") { var t = U.T(text, 11, brush); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return t; }
+        Button RowBtn(string text, Action click, bool enabled = true)
+        {
+            var b = U.Btn(text, "Small", (a, e) => click()); b.Margin = new Thickness(6, 0, 0, 0); b.IsEnabled = enabled; return b;
+        }
+
+        // one cell of the balance strip
+        static Border StripCell(string label, UIElement value, UIElement note, bool last)
+        {
+            var sp = U.V(4, U.T(label, 12, "Muted"), value, note);
+            var b = new Border { Child = sp, Padding = new Thickness(18, 14, 18, 14), BorderThickness = new Thickness(0, 0, last ? 0 : 1, 0) };
+            b.SetResourceReference(Border.BorderBrushProperty, "Line");
+            return b;
         }
 
         // "Withdraw" from a swap wallet: BCN goes to the BCN wallet of this app by default (its address filled in)
@@ -170,7 +299,7 @@ namespace BcnP2P
                 CloseModal();
                 string txid = null;
                 Bg(L.T("toast.sending"), () => { txid = E.SwapWithdraw(coin, ad, amount); },
-                   () => { bsxBalAt = DateTime.MinValue; bsxRowsSig = null; Inform(L.T("wd.done.t"), L.F("wd.done", amount ?? L.T("wd.everything"), coin, txid ?? "—")); FillBsxRows(); }, true);
+                   () => { bsxBalAt = DateTime.MinValue; walSig = null; Inform(L.T("wd.done.t"), L.F("wd.done", amount ?? L.T("wd.everything"), coin, txid ?? "—")); FillBsxRows(); }, true);
             });
             var cancel = U.Btn(L.T("btn.cancel"), "Secondary", (a, b) => CloseModal());
             var bt = U.H(10, cancel, go); bt.HorizontalAlignment = HorizontalAlignment.Right; bt.Margin = new Thickness(0, 22, 0, 0);
@@ -183,56 +312,106 @@ namespace BcnP2P
         void FillWallet()
         {
             FillBsxRows();
-            walBal.Children.Clear();
             bool ok = wi != null && wi.Ok;
-            if (!ok && wi == null) walBal.Children.Add(Wrap(U.T(WalletProblem(), 13, "Muted")));
-            else if (!ok)
+            // redrawn only when something shown changed: a selection or an open tooltip survives the 6-second refresh
+            var sig = (wi == null ? "null" : wi.Ok + "|" + wi.Error + "|" + wi.Spendable + "|" + wi.Pending + "|" + wi.PendingBlocks + "|" + wi.Escrow + "|" + wi.EscrowCount + "|" + wi.Claimable + "|" + wi.Height + "|" + wi.NodeHeight + "|" + wi.Synced + "|" + wi.StalledMin + "|" + wi.Address + "|" + (wi.Ops == null ? -1 : wi.Ops.Count) + (wi.Ops != null && wi.Ops.Count > 0 ? wi.Ops[0].Tx + wi.Ops[0].Confirmed : ""))
+                + "|" + Protocols.SwapEnabled + "|" + (bsxBal == null ? "-" : string.Join(",", bsxBal.Select(k => k.Key + k.Value))) + "|" + (bsxAddr == null ? "" : string.Join(",", bsxAddr.Values)) + "|" + L.Code;
+            if (sig == walSig) return;
+            walSig = sig;
+            walSendCard.Visibility = ok && TestWallet.Wanted(S) ? Visibility.Visible : Visibility.Collapsed;
+
+            // ---- strip: available / being confirmed / in escrow / sync
+            walStrip.Children.Clear();
+            if (!ok)
             {
                 // what is wrong and what to do, with the way to the setting
-                var box = U.V(6, U.T("⚠ " + L.T("wal.err.title"), 15, "Bad", true));
-                if (wi.Error != "nowallet") box.Children.Add(Wrap(U.T(WalletProblem(), 12, "Text")));
-                box.Children.Add(Wrap(U.T(wi.Error == "chain" ? L.T("wal.err.chain") : S.Walletd == BcnWalletLink.Name ? L.T("wal.err.bcnw") : L.F("wal.err.do", S.Walletd), 12, "Muted")));
-                var go = U.Btn(L.T("wal.err.settings"), "Secondary", (a, b) => navs[4].IsChecked = true, U.IcSettings); go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new Thickness(0, 4, 0, 0);
-                box.Children.Add(go);
-                var bb = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 12, 14, 12), Child = box, Margin = new Thickness(0, 0, 0, 10) };
-                bb.SetResourceReference(Border.BackgroundProperty, "BadBg");
-                walBal.Children.Add(bb);
+                var box = U.V(6, U.T((wi != null ? "⚠ " + L.T("wal.err.title") : L.T("wal.loading")), 15, wi != null ? "Bad" : "Muted", true));
+                if (wi != null && wi.Error != "nowallet") box.Children.Add(Wrap(U.T(WalletProblem(), 12, "Text")));
+                if (wi != null) box.Children.Add(Wrap(U.T(wi.Error == "chain" ? L.T("wal.err.chain") : S.Walletd == BcnWalletLink.Name ? L.T("wal.err.bcnw") : L.F("wal.err.do", S.Walletd), 12, "Muted")));
+                if (wi != null) { var go = U.Btn(L.T("wal.err.settings"), "Secondary", (a, b) => navs[4].IsChecked = true, U.IcSettings); go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new Thickness(0, 4, 0, 0); box.Children.Add(go); }
+                var bb = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 14, 16, 14), Child = box, BorderThickness = new Thickness(1) };
+                bb.SetResourceReference(Border.BackgroundProperty, wi != null ? "BadBg" : "Card"); bb.SetResourceReference(Border.BorderBrushProperty, "Line");
+                walStrip.Children.Add(bb);
             }
             else
             {
-                walBal.Children.Add(Line2(L.T("wal.available"), BcnT(wi.Spendable) + " BCN", "Text", true));
+                var avail = U.H(6, U.T(BcnT(wi.Spendable), 24, "Text", true), U.T("BCN", 13, "Muted", true)); ((TextBlock)avail.Children[1]).VerticalAlignment = VerticalAlignment.Bottom; ((TextBlock)avail.Children[1]).Margin = new Thickness(0, 0, 0, 4);
                 var usd = UsdtOf(wi.Spendable);
-                if (usd != null && usd > 0) { var u = U.T("≈ " + Market.Price(usd) + " USDT", 12, "Muted"); u.HorizontalAlignment = HorizontalAlignment.Right; walBal.Children.Add(u); }
-                walBal.Children.Add(Line2(L.T("wal.pending"), BcnT(wi.Pending) + " BCN", wi.Pending > 0 ? "Warn" : "Muted"));
-                if (wi.PendingBlocks > 0) { var p = U.T(L.F("wal.ready", wi.PendingBlocks, wi.PendingBlocks * 2), 12, "Muted"); p.HorizontalAlignment = HorizontalAlignment.Right; p.Margin = new Thickness(0, -4, 0, 6); walBal.Children.Add(p); }
+                var pend = U.T(BcnT(wi.Pending) + " BCN", 17, wi.Pending > 0 ? "Warn" : "Text", true);
+                var esc = U.T(BcnT(wi.Escrow) + " BCN", 17, "Text", true);
+                string sDot = wi.StalledMin > 0 ? "Bad" : !wi.Synced ? "Warn" : "Good";
+                var sText = wi.StalledMin > 0 ? L.T("wa.stalled") : !wi.Synced && wi.NodeHeight <= 0 ? L.T("wa.nonode") : !wi.Synced ? L.T("wd2.syncing") : L.T("wa.synced");
+                var sync = U.H(6, U.Dot(sDot), U.T(sText, 14, sDot, true)); ((FrameworkElement)sync.Children[0]).VerticalAlignment = VerticalAlignment.Center;
+                var blk = Mono(wi.NodeHeight > 0 ? L.F("nav.block", wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "—", 11);
+                var grid = new Grid();
+                for (int i = 0; i < 4; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(i == 0 ? 1.4 : 1, GridUnitType.Star) });
+                var cells = new[] {
+                    StripCell(L.T("wal.available"), avail, usd != null && usd > 0 ? U.T("≈ " + Market.Price(usd) + " USDT", 11, "Muted") : null, false),
+                    StripCell(L.T("wal.pending"), pend, wi.PendingBlocks > 0 ? U.T(L.F("wal.ready", wi.PendingBlocks, wi.PendingBlocks * 2), 11, "Muted") : null, false),
+                    StripCell(L.T("wd2.escrow"), esc, U.T(L.F("wa.trades", wi.EscrowCount) + (wi.Claimable > 0 ? " · " + L.F("wal.claimable", BcnT(wi.Claimable)) : ""), 11, wi.Claimable > 0 ? "Good" : "Muted"), false),
+                    StripCell(L.T("wa.sync"), sync, blk, true) };
+                for (int i = 0; i < 4; i++) { Grid.SetColumn(cells[i], i); grid.Children.Add(cells[i]); }
+                walStrip.Children.Add(TableCard(grid));
             }
-            if (wi != null)
+
+            // ---- accounts: the BCN wallet of P2P trades, then BasicSwap's swap wallets
+            walAccounts.Children.Clear();
+            walAccounts.Children.Add(TRow(AccCols, new UIElement[] { U.T(L.T("wa.acc"), 12, "Muted"), U.T(L.T("wd2.address"), 12, "Muted"), Right(U.T(L.T("wa.bal"), 12, "Muted")), null }, true));
+            walAccounts.Children.Add(TRow(AccCols, new UIElement[] {
+                U.H(0, U.T("BCN", 14, "Text", true), Small(L.T("wa.main"))),
+                ok ? AddrCell(wi.Address) : (UIElement)U.T(WalletName(), 12, "Muted"),
+                Right(U.T(ok ? BcnT(wi.Spendable) + " BCN" : "—", 14, "Text", true)),
+                ok ? (UIElement)RowBtn(L.T("wa.qr"), () => ShowReceive("BCN", wi.Address, L.T("wa.main"))) : RowBtn(L.T("wd2.connect"), () => navs[4].IsChecked = true) }));
+            if (BsxLocal.Available || Protocols.SwapEnabled)
             {
-                walBal.Children.Add(Line2(L.F("wal.inescrow", wi.EscrowCount), BcnT(wi.Escrow) + " BCN", "Muted"));
-                if (wi.Claimable > 0) walBal.Children.Add(Line2(L.T("wal.toclaim"), BcnT(wi.Claimable) + " BCN", "Good"));
-                if (ok) walBal.Children.Add(Line2(L.T("wal.total"), BcnT(wi.Spendable + wi.Pending + wi.Escrow + wi.Claimable) + " BCN", "Text"));
+                var gh = new DockPanel();
+                var openB = U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl), 12);
+                DockPanel.SetDock(openB, Dock.Right); gh.Children.Add(openB);
+                var gt = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 }; gt.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                var bold = new System.Windows.Documents.Run(L.T("bsx.wal.t") + "  ") { FontWeight = FontWeights.SemiBold }; bold.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Text");
+                gt.Inlines.Add(bold); gt.Inlines.Add(new System.Windows.Documents.Run(L.T("wa.swaps.hint")));
+                gh.Children.Add(gt);
+                var grow = new Border { Child = gh, Padding = new Thickness(18, 9, 18, 9), BorderThickness = new Thickness(0, 0, 0, 1) };
+                grow.SetResourceReference(Border.BackgroundProperty, "Bg"); grow.SetResourceReference(Border.BorderBrushProperty, "Line");
+                walAccounts.Children.Add(grow);
+                if (!Protocols.SwapEnabled)
+                    walAccounts.Children.Add(TRow(new double[] { 1, -1 }, new UIElement[] { Wrap(U.T(L.T("bsx.wal.off"), 12, "Muted")), RowBtn(L.T("bsx.enable"), EnableSwaps) }));
+                else if (bsxBal == null)
+                    walAccounts.Children.Add(TRow(new double[] { 1, -1 }, new UIElement[] { Wrap(U.T(bsxBalLoading || bsxBalAt == DateTime.MinValue ? L.T("wal.loading") : L.T("bsx.wal.none"), 12, bsxBalLoading ? "Muted" : "Warn")), BsxLocal.Available ? RowBtn(L.T("bsx.restart"), EnableSwaps) : null }));
+                else
+                    foreach (var k in new[] { "BCN", "LTC", "BTC" })
+                    {
+                        if (!bsxBal.ContainsKey(k)) continue;
+                        var kk = k; var have = bsxBal[k]; string ad = null; if (bsxAddr != null) bsxAddr.TryGetValue(k, out ad);
+                        var acts = U.H(0, RowBtn(L.T("wa.topup"), () => ShowReceive(kk, ad, L.T("bsx.wal.t")), !string.IsNullOrEmpty(ad)), RowBtn(L.T("wd.btn"), () => ShowWithdraw(kk, have), have > 0));
+                        walAccounts.Children.Add(TRow(AccCols, new UIElement[] {
+                            U.H(0, U.T(k, 14, "Text", true), Small(L.T("wa.swap"))),
+                            AddrCell(ad),
+                            Right(U.T((k == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have)) + " " + k, 14, "Text", true)),
+                            acts }));
+                    }
             }
-            walState.Text = wi == null || wi.Error == "nowallet" ? S.Walletd : (wi.StalledMin > 0 ? "⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight) : !wi.Synced && wi.NodeHeight <= 0 ? "⚠ " + L.T("wal.nonode") : L.F(wi.Synced ? "wal.synced" : "wal.syncing", wi.Height, wi.NodeHeight)) + "\n" + S.Walletd;
-            walState.SetResourceReference(TextBlock.ForegroundProperty, wi != null && wi.StalledMin > 0 ? "Bad" : "Muted");
-            walAddrCard.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
-            walSendCard.Visibility = ok && TestWallet.Wanted(S) ? Visibility.Visible : Visibility.Collapsed;
-            if (ok && walAddr.Text != wi.Address) walAddr.Text = wi.Address;
-            if (ok && walQrFor != wi.Address) { walQrFor = wi.Address; try { walQr.Source = Qr.Image(wi.Address); } catch { walQr.Source = null; } }
+
+            // ---- operations of the BCN wallet, as a table
             walOps.Children.Clear();
-            if (!ok && wi != null) { walOps.Children.Add(Wrap(U.T(L.T("wal.err.ops"), 12, "Muted"))); return; }
-            if (!ok || wi.Ops == null) { walOps.Children.Add(U.T(L.T("wal.loading"), 12, "Muted")); return; }
-            if (wi.Ops.Count == 0) { walOps.Children.Add(U.T(L.T("wal.ops.none"), 12, "Muted")); return; }
+            if (!ok && wi != null) { var t0 = Wrap(U.T(L.T("wal.err.ops"), 12, "Muted")); t0.Margin = new Thickness(18, 0, 18, 16); walOps.Children.Add(t0); return; }
+            if (!ok || wi.Ops == null) { var t1 = U.T(L.T("wal.loading"), 12, "Muted"); t1.Margin = new Thickness(18, 0, 18, 16); walOps.Children.Add(t1); return; }
+            if (wi.Ops.Count == 0) { var t2 = U.T(L.T("wal.ops.none"), 12, "Muted"); t2.Margin = new Thickness(18, 0, 18, 16); walOps.Children.Add(t2); return; }
+            var oc = new double[] { 1.3, 1.3, 0.9, 1.3, 0.8, 1.2 };
+            walOps.Children.Add(TRow(oc, new UIElement[] { U.T(L.T("wa.op"), 12, "Muted"), U.T(L.T("wa.date"), 12, "Muted"), U.T(L.T("wd2.block"), 12, "Muted"), U.T(L.T("wa.tx"), 12, "Muted"), Right(U.T(L.T("wa.fee"), 12, "Muted")), Right(U.T(L.T("wa.amount"), 12, "Muted")) }, true, null));
             foreach (var o in wi.Ops.Take(30))
             {
-                var what = L.T("wal.op." + o.Kind) + (o.TradeKey != null ? " #" + o.TradeKey.Substring(0, 6) : "");
-                var when = o.Confirmed ? DateTimeOffset.FromUnixTimeSeconds(o.Time).LocalDateTime.ToString("g") + " · " + L.F("wal.block", o.Height) : L.T("wal.unconfirmed");
-                if (o.Fee > 0) when += " · " + L.F("wal.fee", BcnT(o.Fee));
-                var amt = U.T((o.Net >= 0 ? "+" : "−") + BcnT(Math.Abs(o.Net)), 14, o.Net >= 0 ? "Good" : "Text", true); amt.VerticalAlignment = VerticalAlignment.Center;
                 var tx = o.Tx;
-                var link = U.ActionLink(tx.Substring(0, 12) + "… " + L.T("btn.copy").ToLower(), () => { try { Clipboard.SetText(tx); Toast(L.T("toast.copied"), 3); } catch { } }, 11);
-                var d = new DockPanel { Margin = new Thickness(0, 0, 0, 10) }; DockPanel.SetDock(amt, Dock.Right); d.Children.Add(amt);
-                d.Children.Add(U.V(2, Wrap(U.T(what, 13, "Text")), Wrap(U.T(when, 11, "Muted")), link));
-                walOps.Children.Add(d);
+                var kind = U.T(L.T("wal.op." + o.Kind) + (o.TradeKey != null ? " #" + o.TradeKey.Substring(0, 6) : ""), 13, o.Net >= 0 ? "Good" : "Text", true);
+                var txc = Mono(tx.Substring(0, 12) + "…"); txc.Cursor = Cursors.Hand; txc.ToolTip = tx + "\n" + L.T("btn.copy");
+                txc.MouseLeftButtonUp += (a, e) => { try { Clipboard.SetText(tx); Toast(L.T("toast.copied"), 3); } catch { } };
+                walOps.Children.Add(TRow(oc, new UIElement[] {
+                    kind,
+                    U.T(o.Confirmed ? DateTimeOffset.FromUnixTimeSeconds(o.Time).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : L.T("wal.unconfirmed"), 12, o.Confirmed ? "Text" : "Warn"),
+                    Mono(o.Confirmed ? o.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ") : "—"),
+                    txc,
+                    Right(U.T(o.Fee > 0 ? BcnT(o.Fee) : "—", 12, "Muted")),
+                    Right(U.T((o.Net >= 0 ? "+" : "−") + BcnT(Math.Abs(o.Net)), 13, o.Net >= 0 ? "Good" : "Text", true)) }));
             }
         }
 

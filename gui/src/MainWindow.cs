@@ -24,7 +24,7 @@ namespace BcnP2P
         readonly Engine E;
         Border rootBorder; Button maxBtn; Grid overlay; Border modalCard; Border toast; TextBlock toastText;
         RadioButton[] navs; FrameworkElement[] pages; int currentPage;
-        TextBlock navNet, tradesBadgeText, clockText; Border tradesBadge, netBanner, clockBanner; Ellipse navDot;
+        TextBlock navNet, navNet2, navWalletBal, tradesBadgeText, clockText; Border tradesBadge, netBanner, clockBanner; Ellipse navDot;
         // offers page
         string coinFilter = "all";
         // offers shown: what the user can do (buy BCN = others' sell offers, sell BCN = others' buy offers) and how (escrow, swap)
@@ -79,7 +79,7 @@ namespace BcnP2P
             {
                 // test/screenshot hook: BCNP2P_OPEN=<trade key> opens "My trades" with that trade selected
                 var open = Environment.GetEnvironmentVariable("BCNP2P_OPEN");
-                if (!string.IsNullOrEmpty(open)) { selKey = open; navs[1].IsChecked = true; }
+                if (!string.IsNullOrEmpty(open)) { selKey = open; tradeFilter = "all"; if (tradeTabs != null) tradeTabs[0].IsChecked = true; navs[1].IsChecked = true; }
                 // BCNP2P_MODE=sell shows the "Sell BCN" offers (buy offers of others)
                 if (Environment.GetEnvironmentVariable("BCNP2P_MODE") == "sell") { fBuy = false; fSell = true; RenderOfferFilters(); }
                 // BCNP2P_PAGE=<n> opens page n (0 offers, 1 my trades, 2 create, 3 profile, 4 settings, 5 wallet)
@@ -109,7 +109,7 @@ namespace BcnP2P
                         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
                         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
                         using (var fs = File.Create(shot)) enc.Save(fs);
-                        Close();
+                        closeConfirmed = true; Close();
                     };
                     tm.Start();
                 }
@@ -328,6 +328,13 @@ namespace BcnP2P
             var brand = U.H(8, U.Logo(16, true), U.T("BCN P2P", 12, "Muted", true));
             ((TextBlock)brand.Children[1]).VerticalAlignment = VerticalAlignment.Center;
             brand.Margin = new Thickness(14, 0, 0, 0); brand.VerticalAlignment = VerticalAlignment.Center;
+            // the main network said once and short, in the title bar; the limits are where an amount is chosen
+            // (Create offer, taking an offer), not over every page (design 03.12.2026)
+            if (Settings.MainOnly || S.Net == "main")
+            {
+                var warn = U.T("⚠ " + L.T("banner.short"), 12, "Warn", true); warn.VerticalAlignment = VerticalAlignment.Center; warn.Margin = new Thickness(18, 0, 0, 0);
+                brand.Children.Add(warn);
+            }
             title.Children.Add(brand);
             var caps = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var minBtn = new Button { Style = U.St("Cap"), Content = "" };
@@ -347,7 +354,7 @@ namespace BcnP2P
             var host = new Grid();
             // the test network is said all the time, not only by a small badge: its coins are worthless, real ones must not be sent
             var bannerT = Wrap(U.T("⚠ " + (Settings.MainOnly ? L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay) + (SwapsShown ? " " + SwapLimitText() : "") : L.T("banner.test")), 12, "Warn", true));
-            netBanner = new Border { Padding = new Thickness(28, 7, 24, 7), BorderThickness = new Thickness(0, 0, 0, 1), Child = bannerT, Visibility = S.Net == "main" && !Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible };
+            netBanner = new Border { Padding = new Thickness(28, 7, 24, 7), BorderThickness = new Thickness(0, 0, 0, 1), Child = bannerT, Visibility = S.Net == "main" || Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible };
             netBanner.SetResourceReference(Border.BackgroundProperty, "WarnBg"); netBanner.SetResourceReference(Border.BorderBrushProperty, "Line");
             // a clock off from the network's: trading would fail in odd ways, so it is said on every page
             clockText = Wrap(U.T("", 12, "Bad", true));
@@ -410,6 +417,12 @@ namespace BcnP2P
                     DockPanel.SetDock(tradesBadge, Dock.Right);
                     content.Children.Add(tradesBadge);
                 }
+                if (i == 5)
+                {
+                    // the wallet's balance next to its menu item
+                    navWalletBal = U.T("", 11, "Muted"); navWalletBal.VerticalAlignment = VerticalAlignment.Center; navWalletBal.Margin = new Thickness(6, 0, 0, 0);
+                    DockPanel.SetDock(navWalletBal, Dock.Right); content.Children.Add(navWalletBal);
+                }
                 content.Children.Add(left);
                 var r = new RadioButton { Style = U.St("NavItem"), GroupName = "nav", Content = content, IsChecked = i == 0, HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 AutomationProperties.SetName(r, labels[i]);
@@ -423,6 +436,9 @@ namespace BcnP2P
             navDot = U.Dot("Muted");
             navNet = U.T("", 13, "Muted", true); navNet.VerticalAlignment = VerticalAlignment.Center;
             status.Children.Add(U.H(8, navDot, navNet));
+            // network and block on a line of their own: "основна мер…" was cut off at the panel's width
+            navNet2 = U.T("", 11, "Muted"); navNet2.Margin = new Thickness(0, 4, 0, 0); navNet2.TextTrimming = TextTrimming.CharacterEllipsis;
+            status.Children.Add(navNet2);
             nav.Children.Add(line);
             return border;
         }
@@ -459,16 +475,15 @@ namespace BcnP2P
             // each network has its own colour: green = real money, orange = test coins
             ((TextBlock)badge.Child).SetResourceReference(TextBlock.ForegroundProperty, S.Net == "main" ? "Good" : "Warn"); ((TextBlock)badge.Child).FontWeight = FontWeights.SemiBold;
             badge.SetResourceReference(Border.BackgroundProperty, S.Net == "main" ? "GoodBg" : "WarnBg");
-            head.Children.Add(badge); head.Children.Add(U.H1(L.T("nav.offers")));
+            // "Create an offer" here too (it stays in the menu as well)
+            var mk = U.Btn(L.T("nav.create"), "Primary", (a, b) => navs[2].IsChecked = true, U.IcPlus);
+            mk.Height = 36; mk.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(mk, Dock.Right);
+            head.Children.Add(badge); head.Children.Add(mk); head.Children.Add(U.H1(L.T("nav.offers")));
             var headStack = new StackPanel();
             headStack.Children.Add(head);
-            // what and how: two groups of switches (one at least on in each) and "Show all"
+            // one row: direction, mode, coin
             offerFilters = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             headStack.Children.Add(offerFilters);
-            var coins = new[] { "all" }.Concat(Engine.Coins).ToArray();
-            var coinSeg = U.Segmented("coin", new[] { L.T("offers.all") }.Concat(Engine.Coins).ToArray(), coins, coinFilter, v => { coinFilter = v; SaveOfferFilters(); RenderOfferFilters(); Refresh(); }, out coinBtns);
-            coinSeg.HorizontalAlignment = HorizontalAlignment.Left; coinSeg.Margin = new Thickness(0, 10, 0, 0);
-            headStack.Children.Add(coinSeg);
             RenderOfferFilters();
             Grid content;
             var g = PageGrid(out content, headStack);
@@ -510,29 +525,39 @@ namespace BcnP2P
         {
             if (offerFilters == null) return;
             offerFilters.Children.Clear();
-            Action changed = () => { SaveOfferFilters(); RenderOfferFilters(); Refresh(); };
-            // the last switch on in a group stays on: an empty list would look like "no offers"
-            offerFilters.Children.Add(Pill(L.T("offers.buy"), fBuy, BuyColor, null, L.T("offers.f.buy.tip"), () => { if (fBuy && !fSell) return; fBuy = !fBuy; changed(); }));
-            offerFilters.Children.Add(Pill(L.T("offers.sell"), fSell, SellColor, null, L.T("offers.f.sell.tip"), () => { if (fSell && !fBuy) return; fSell = !fSell; changed(); }));
+            // rebuilt after the click has finished (the control that was clicked is replaced)
+            Action changed = () => { SaveOfferFilters(); Dispatcher.BeginInvoke(new Action(() => { RenderOfferFilters(); Refresh(); })); };
+            RadioButton[] tmp;
+            var dir = U.Segmented("fdir", new[] { L.T("offers.f.both"), L.T("offers.buy"), L.T("offers.sell") }, new[] { "all", "buy", "sell" }, fBuy && fSell ? "all" : fBuy ? "buy" : "sell",
+                v => { fBuy = v != "sell"; fSell = v != "buy"; changed(); }, out tmp);
+            tmp[1].ToolTip = L.T("offers.f.buy.tip"); tmp[2].ToolTip = L.T("offers.f.sell.tip");
+            dir.Width = 440; dir.Margin = new Thickness(0, 0, 12, 0);
+            offerFilters.Children.Add(dir);
             if (SwapsShown)
             {
-                offerFilters.Children.Add(new Border { Width = 1, Margin = new Thickness(6, 4, 14, 4), Background = new SolidColorBrush(Color.FromArgb(0x50, 0x80, 0x80, 0x80)) });
-                bool swapCoinOk = coinFilter == "all" || SwapCoin(coinFilter);
-                offerFilters.Children.Add(Pill(L.T("proto.escrow"), fEscrow, null, U.IcShield, L.T("offers.f.escrow.tip"), () => { if (fEscrow && !fSwap) return; fEscrow = !fEscrow; FixCoinForSwap(); changed(); }));
-                offerFilters.Children.Add(Pill("⇄ " + L.T("proto.swap"), fSwap && swapCoinOk, null, null, swapCoinOk ? L.T("offers.f.swap.tip") : L.F("offers.f.swap.coin", coinFilter),
-                    () => { if (fSwap && !fEscrow) return; fSwap = !fSwap; FixCoinForSwap(); changed(); }, swapCoinOk));
+                var mode = U.Segmented("fmode", new[] { L.T("offers.f.anymode"), L.T("proto.escrow"), "⇄ " + L.T("proto.swap") }, new[] { "all", "escrow", "swap" }, fEscrow && fSwap ? "all" : fEscrow ? "escrow" : "swap",
+                    v => { fEscrow = v != "swap"; fSwap = v != "escrow"; FixCoinForSwap(); changed(); }, out tmp);
+                tmp[1].ToolTip = L.T("offers.f.escrow.tip"); tmp[2].ToolTip = L.T("offers.f.swap.tip");
+                mode.Width = 400; mode.Margin = new Thickness(0, 0, 12, 0);
+                offerFilters.Children.Add(mode);
             }
+            // the coin as a list; with swaps only, the coins a swap cannot use are grey
+            var combo = new ComboBox { Style = U.St("Combo"), Width = 160 };
+            AutomationProperties.SetName(combo, L.T("offers.col.coin"));
+            combo.Items.Add(new ComboBoxItem { Content = L.T("offers.f.allcoins"), Tag = "all" });
+            foreach (var c in Engine.Coins)
+            {
+                bool ok = !SwapsShown || fEscrow || SwapCoin(c);
+                var it = new ComboBoxItem { Content = c, Tag = c, IsEnabled = ok, ToolTip = ok ? null : L.T("offers.f.noswap") };
+                combo.Items.Add(it);
+            }
+            combo.SelectedIndex = coinFilter == "all" ? 0 : Array.IndexOf(Engine.Coins, coinFilter) + 1;
+            combo.SelectionChanged += (a, e) => { var it = combo.SelectedItem as ComboBoxItem; if (it == null) return; coinFilter = (string)it.Tag; changed(); };
+            offerFilters.Children.Add(combo);
             bool all = fBuy && fSell && (!SwapsShown || fEscrow && fSwap) && coinFilter == "all";
-            var reset = U.ActionLink(L.T("offers.f.all"), () => { fBuy = fSell = fEscrow = fSwap = true; coinFilter = "all"; if (coinBtns != null) coinBtns[0].IsChecked = true; changed(); }, 13);
-            reset.VerticalAlignment = VerticalAlignment.Center; reset.Margin = new Thickness(8, 0, 0, 0);
+            var reset = U.ActionLink(L.T("offers.f.all"), () => { fBuy = fSell = fEscrow = fSwap = true; coinFilter = "all"; changed(); }, 13);
+            reset.VerticalAlignment = VerticalAlignment.Center; reset.Margin = new Thickness(14, 0, 0, 0);
             if (!all) offerFilters.Children.Add(reset);
-            // swaps only: the coins a swap cannot use are grey and say why
-            if (coinBtns != null)
-                for (int i = 1; i < coinBtns.Length; i++)
-                {
-                    var c = Engine.Coins[i - 1]; bool ok = !SwapsShown || fEscrow || SwapCoin(c);
-                    coinBtns[i].IsEnabled = ok; coinBtns[i].ToolTip = ok ? null : L.T("offers.f.noswap"); ToolTipService.SetShowOnDisabled(coinBtns[i], true);
-                }
         }
 
         // only swaps shown and a coin no swap uses chosen: back to all coins, and said
@@ -541,7 +566,7 @@ namespace BcnP2P
             if (SwapsShown && !fEscrow && coinFilter != "all" && !SwapCoin(coinFilter))
             {
                 Toast(L.F("offers.f.reset", coinFilter), 6);
-                coinFilter = "all"; if (coinBtns != null) coinBtns[0].IsChecked = true;
+                coinFilter = "all";
             }
         }
 
@@ -714,20 +739,20 @@ namespace BcnP2P
         void SwapPanel(StackPanel sp, Dictionary<string, object> t)
         {
             var st = Json.S(t, "state"); bool seller = Json.S(t, "side") == "seller"; var coin = Json.S(t, "coin");
-            var sum = U.V(4, U.T(seller ? L.T("aside.yousell") : L.T("aside.youbuy"), 12, "Muted"), U.T(Fmt(Json.S(t, "amount")) + " BCN", 22, "Text", true),
-                U.T((seller ? L.T("aside.youget") : L.T("aside.youpay")) + " " + Fmt(Json.S(t, "total")) + " " + coin, 13, "Muted"),
-                U.T(L.T("proto.swap") + " · BasicSwap", 11, "Muted"));
-            var sumB = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(14, 12, 14, 12), Child = sum, Margin = new Thickness(0, 14, 0, 0) };
-            sumB.SetResourceReference(Border.BackgroundProperty, "Bg");
-            sp.Children.Add(sumB);
+            string bcn = Fmt(Json.S(t, "amount")) + " BCN", other = Fmt(Json.S(t, "total")) + " " + coin;
+            // the BCN seller gives BCN; the buyer gives the other coin
+            sp.Children.Add(GiveGet(seller ? bcn : other, seller ? other : bcn, st == "SWAP_DONE"));
 
-            // off the normal path the steps show how far the swap got before it stopped
             bool refundPath = Engine.SwapRefundPath(st);
             int rk = refundPath || st == "SWAP_ERROR" ? Math.Max(1, Engine.SwapRank(Json.S(t, "swap_reached") ?? "SWAP_BID")) : Engine.SwapRank(st);
             // which chain locks first: BasicSwap always locks the script coin (BTC/LTC) first, then BCN
-            var steps = new[] { L.T("swap.s1"), L.F("swap.s2", coin), L.T("swap.s3"), L.T("swap.s4") };
-            var done = new[] { rk >= 1 && st != "SWAP_OFFER", rk >= 2, rk >= 3, st == "SWAP_DONE" };
-            if (st == "SWAP_OFFER") done[0] = false;
+            string[] steps; var done = StepsOf(t, out steps);
+            sp.Children.Add(StepBar(steps, done, Running(st)));
+
+            // what is happening now, in words: nothing waits for the user in a swap, BasicSwap does each step
+            int cur = CurStep(t);
+            if (st == "SWAP_OFFER") sp.Children.Add(NowBox(L.T("swap.waiting"), false));
+            else if (cur > 0 && st != "SWAP_ERROR" && !refundPath) sp.Children.Add(NowBox(L.F("swap.now." + cur, coin), false));
             if (refundPath)
             {
                 // seller = BCN seller = BasicSwap's follower (locks BCN); buyer locks the script coin first
@@ -742,38 +767,21 @@ namespace BcnP2P
                 rb.SetResourceReference(Border.BorderBrushProperty, bad ? "Bad" : "Warn");
                 sp.Children.Add(rb);
             }
-            var ol = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-            bool currentSet = false;
-            for (int i = 0; i < 4; i++)
-            {
-                bool cur = !done[i] && !currentSet && !Finished(st) && st != "OFFER" && st != "SWAP_OFFER"; if (cur) currentSet = true;   // an offer nobody took: no step has begun
-                var circle = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(done[i] ? 0 : 2) };
-                if (done[i]) { circle.SetResourceReference(Border.BackgroundProperty, "GoodDot"); circle.Child = new TextBlock { Text = "✓", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
-                else
-                {
-                    circle.SetResourceReference(Border.BorderBrushProperty, cur ? "Accent" : "Line");
-                    var n = U.T((i + 1).ToString(), 11, cur ? "Accent" : "Muted"); n.HorizontalAlignment = HorizontalAlignment.Center; n.VerticalAlignment = VerticalAlignment.Center; circle.Child = n;
-                }
-                var lbl = U.T(steps[i], 13, done[i] || cur ? "Text" : "Muted", cur); lbl.VerticalAlignment = VerticalAlignment.Center;
-                var row = U.H(10, circle, lbl); row.Margin = new Thickness(0, i > 0 ? 10 : 0, 0, 0);
-                ol.Children.Add(row);
-            }
-            sp.Children.Add(ol);
-
             Action<string, string> line = (text, brush) => { if (string.IsNullOrEmpty(text)) return; var x = U.T(text, 12, brush); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(x); };
-            if (st == "SWAP_OFFER") line(L.T("swap.waiting"), "Muted");
-            var bs = Json.S(t, "bsx_state");
-            if (bs != null) line(L.F("swap.state", bs) + (Json.S(t, "bsx_state_description") != null ? " — " + Json.S(t, "bsx_state_description") : ""), "Muted");
             if (st == "SWAP_DONE") line(L.T("swap.done"), "Good");
-            long refundAt = Json.Long(t, "bsx_coin_a_lock_refund_tx_est_final");
-            if (refundAt > 0 && !refundPath && !Finished(st) && rk >= 2)
-                line(L.F("swap.timer", DateTimeOffset.FromUnixTimeSeconds(refundAt).LocalDateTime.ToString("g"), Ago2(refundAt)), "Muted");
             if (Json.S(t, "bsx_error") != null) line(L.F("swap.error", Json.S(t, "bsx_error")), "Bad");
             if (st == "SWAP_ERROR") line("⚠ " + L.T("swap.errstate"), "Bad");
-            if (SwapRunning(t)) line(L.T("guard.awake"), "Muted");
-            line(L.F("swap.ids", (Json.S(t, "bsx_offer") ?? "").Length > 12 ? Json.S(t, "bsx_offer").Substring(0, 12) + "…" : "—",
-                (Json.S(t, "bsx_bid") ?? "").Length > 12 ? Json.S(t, "bsx_bid").Substring(0, 12) + "…" : "—"), "Muted");
-            line(L.T("swap.note"), "Muted");
+            // when the coins come back if it stops, then: keep the app and BasicSwap open
+            long refundAt = Json.Long(t, "bsx_coin_a_lock_refund_tx_est_final");
+            if (refundAt > 0 && !refundPath && !Finished(st) && rk >= 2)
+                line("⏱ " + L.F("swap.timer", DateTimeOffset.FromUnixTimeSeconds(refundAt).LocalDateTime.ToString("g"), Ago2(refundAt)), "Text");
+            if (SwapRunning(t))
+            {
+                var kw = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 12, 0, 0), BorderThickness = new Thickness(1),
+                    Child = U.V(4, Wrap(U.T("⚠ " + L.T("swap.keepopen"), 13, "Warn", true)), Wrap(U.T(L.T("guard.awake"), 12, "Text"))) };
+                kw.SetResourceReference(Border.BackgroundProperty, "WarnBg"); kw.SetResourceReference(Border.BorderBrushProperty, "Warn");
+                sp.Children.Add(kw);
+            }
             if (Json.S(t, "role") == "maker" && st == "SWAP_OFFER") { var wa = new StackPanel { Margin = new Thickness(0, 14, 0, 0) }; ActWithdraw(wa, Json.S(t, "key")); sp.Children.Add(wa); }
         }
 
@@ -836,7 +844,8 @@ namespace BcnP2P
             var bT = U.T(basis, 11, "Muted"); bT.TextWrapping = TextWrapping.Wrap; sp.Children.Add(bT);
             // fetched a minute ago is not the same as made a minute ago
             if (md.Stale) { refT.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); var so = Wrap(U.T("⚠ " + L.F("mk.stale", Ago(md.SourceTime)), 12, "Warn", true)); so.Margin = new Thickness(0, 4, 0, 0); sp.Children.Add(so); }
-            var vT = U.T(L.F("mk.vol", Market.Usd(md.Vol24), Market.Usd(md.Vol7)), 12, "Muted"); vT.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(vT);
+            // "Volume $0" said nothing: the volume only when there was one
+            if (md.Vol24 > 0 || md.Vol7 > 0) { var vT = U.T(L.F("mk.vol", Market.Usd(md.Vol24), Market.Usd(md.Vol7)), 12, "Muted"); vT.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(vT); }
             if (md.Rows.Count > 0 && md.Vol24 == 0) { var n = U.T(L.T("mk.no24h"), 11, "Muted"); ColorLevel(n, "warn"); n.TextWrapping = TextWrapping.Wrap; sp.Children.Add(n); }
 
             // one line per market, plus CoinGecko's aggregate
@@ -845,7 +854,7 @@ namespace BcnP2P
             {
                 var line = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
                 var dev = U.T(r.DevPct != null ? DevText(r.DevPct.Value) : "", 12, "Muted", true);
-                if (r.DevPct == null || Math.Abs(r.DevPct.Value) >= 0.05) ColorLevel(dev, r.Level); else dev.Text = "0%";
+                if (r.DevPct == null || Math.Abs(r.DevPct.Value) >= 0.05) ColorLevel(dev, r.Level); else dev.Text = "";
                 DockPanel.SetDock(dev, Dock.Right); line.Children.Add(dev);
                 var info = U.V(0, U.T(r.Pair + "  " + Market.Price(r.PriceUsdt), 12, "Text"),
                     U.T(L.F("mk.row", Ago(r.LastTrade), r.SpreadPct != null ? r.SpreadPct.Value.ToString("0", CultureInfo.InvariantCulture) : "—") + (r.Active ? "" : " · " + L.T("mk.idle")), 10, "Muted"));
@@ -858,7 +867,7 @@ namespace BcnP2P
             {
                 var line = new DockPanel();
                 var dev = U.T(md.CgDevPct != null ? DevText(md.CgDevPct.Value) : "", 12, "Muted", true);
-                if (md.CgDevPct == null || Math.Abs(md.CgDevPct.Value) >= 0.05) ColorLevel(dev, md.CgLevel); else dev.Text = "0%";   // no difference is not "good news"
+                if (md.CgDevPct == null || Math.Abs(md.CgDevPct.Value) >= 0.05) ColorLevel(dev, md.CgLevel); else dev.Text = "";   // no difference is not "good news"
                 DockPanel.SetDock(dev, Dock.Right); line.Children.Add(dev);
                 line.Children.Add(U.V(0, U.T("CoinGecko  " + Market.Price(md.CgPrice), 12, "Text"), U.T(L.F("mk.cg", Ago(md.CgUpdated)), 10, "Muted")));
                 rows.Children.Add(line);
@@ -885,7 +894,10 @@ namespace BcnP2P
                 sp.Children.Add(cv);
                 sp.Children.Add(U.T(L.T("mk.chart.short"), 10, "Muted"));
             }
-            var upd = U.T(L.F("mk.updated", Ago(md.Updated)) + (md.Errors.Count > 0 ? " · " + L.T("mk.errors") : ""), 10, "Muted");
+            // which source did not answer, by name ("HitBTC", "CoinGecko"), not "there are errors"
+            var srcs = md.Errors.Select(e => e.Split(':')[0].Split(' ')[0]).Distinct().ToList();
+            var upd = U.T(L.F("mk.updated", Ago(md.Updated)) + (srcs.Count > 0 ? " · " + L.F("mk.err.src", string.Join(", ", srcs)) : ""), 10, srcs.Count > 0 ? "Warn" : "Muted");
+            upd.TextWrapping = TextWrapping.Wrap;
             if (md.Errors.Count > 0) upd.ToolTip = string.Join("\n", md.Errors);
             upd.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(upd);
             return card;
@@ -976,10 +988,13 @@ namespace BcnP2P
         void FillTrades(List<Dictionary<string, object>> trades)
         {
             tradeList.Children.Clear();
+            CountTabs(trades);
             if (trades.Count == 0) { var t0 = U.T(L.T("trades.empty"), 13, "Muted"); t0.Margin = new Thickness(16); tradeList.Children.Add(t0); return; }
             // newest first: a finished trade by when it ended, others by when they began
             var shown = trades.Where(InFilter).OrderByDescending(x => { var s = Json.S(x, "state"); long end = Finished(s) ? TimeOf(x, s) : 0; return end > 0 ? end : Json.Long(x, "created"); }).ToList();
-            if (shown.Count == 0) { var t1 = U.T(L.T("tr.none"), 13, "Muted"); t1.Margin = new Thickness(16); tradeList.Children.Add(t1); return; }
+            if (shown.Count == 0) { selKey = null; var t1 = U.T(L.T("tr.none"), 13, "Muted"); t1.Margin = new Thickness(16); tradeList.Children.Add(t1); return; }
+            // the panel on the right always shows a trade of this list (a trade hidden by the tab was shown beside another one marked)
+            if (!shown.Take(tradeLimit).Any(x => Json.S(x, "key") == selKey)) selKey = Json.S(shown[0], "key");
             // a long history is shown in parts: thousands of rows made the window slow to open and to redraw
             int more = shown.Count - tradeLimit;
             foreach (var t in shown.Take(tradeLimit))
@@ -989,7 +1004,7 @@ namespace BcnP2P
                 string what = role == "arbiter" ? L.F("trades.arb", Fmt(Json.S(t, "amount")), Json.S(t, "coin"))
                     : L.F(Json.S(t, "side") == "seller" ? "trades.sell" : "trades.buy", Fmt(Json.S(t, "amount")), Fmt(Json.S(t, "total")), Json.S(t, "coin"));
                 var st = Json.S(t, "state");
-                var stT = U.T(Outcome(t), 12, OutcomeBrush(t), true); stT.HorizontalAlignment = HorizontalAlignment.Right;
+                var stT = Pill(Outcome(t), OutcomeBrush(t));
                 var row = new DockPanel();
                 bool mine = NeedsMe(t);
                 // a trade that waits for you: an orange bar on the left and "your move: ..." under the state
@@ -1003,7 +1018,10 @@ namespace BcnP2P
                 }
                 DockPanel.SetDock(right, Dock.Right); right.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(right);
-                row.Children.Add(U.V(2, U.T(what, 14, "Text", true), U.T("#" + key.Substring(0, 6) + " · " + (role == "maker" ? L.T("trades.maker") : role == "taker" ? L.T("trades.taker") : L.T("trades.arbiter")), 12, "Muted"), U.T(DateLine(t) + (Json.S(t, "note") is string && Json.S(t, "note") != "" ? " · ✎" : ""), 12, "Muted")));
+                // the hash grey and monospace (coral read as an error), then role and mode
+                var idLine = U.H(0, Mono("#" + key.Substring(0, 6)), U.T(" · " + (role == "maker" ? L.T("trades.maker") : role == "taker" ? L.T("trades.taker") : L.T("trades.arbiter"))
+                    + (role != "arbiter" ? " · " + (Json.S(t, "proto") == "swap" ? L.T("proto.swap") : L.T("proto.escrow")) : ""), 12, "Muted"));
+                row.Children.Add(U.V(2, U.T(what, 14, "Text", true), idLine, U.T(DateLine(t) + (Json.S(t, "note") is string && Json.S(t, "note") != "" ? " · ✎" : ""), 12, "Muted")));
                 var b = new Button { Style = U.St("Row"), Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(6, 3, 6, 0) };
                 if (key == selKey) b.SetResourceReference(Control.BackgroundProperty, "Sel");
                 b.Click += (a, e) => { selKey = key; Refresh(); };
@@ -1044,12 +1062,14 @@ namespace BcnP2P
             }
             var key = Json.S(t, "key"); var st = Json.S(t, "state"); var role = Json.S(t, "role");
             bool seller = Json.S(t, "side") == "seller";
+            // "Trade #… / mode · created …" with the status on the right
             var head = new DockPanel();
-            var stT = U.T(Outcome(t), 12, OutcomeBrush(t), true); DockPanel.SetDock(stT, Dock.Right); stT.VerticalAlignment = VerticalAlignment.Center;
-            head.Children.Add(stT); head.Children.Add(U.T(L.F("aside.title", key.Substring(0, 6)), 16, "Text", true));
+            var pill = StatusPill(t); DockPanel.SetDock(pill, Dock.Right); pill.Margin = new Thickness(10, 0, 0, 0);
+            head.Children.Add(pill);
+            var dl = DateLine(t);
+            var mode = role == "arbiter" ? L.T("trades.arbiter") : Json.S(t, "proto") == "swap" ? L.T("proto.swap") : L.T("proto.escrow");
+            head.Children.Add(U.V(2, U.T(L.F("aside.title", key.Substring(0, 6)), 17, "Text", true), Wrap(U.T(mode + (dl != "" ? " · " + dl : ""), 12, "Muted"))));
             sp.Children.Add(head);
-
-            var dl = DateLine(t); if (dl != "") sp.Children.Add(U.T(dl, 12, "Muted"));
             if (role == "arbiter") { ArbiterPanel(sp, t); sp.Children.Add(Details(t)); return card; }
             if (Json.S(t, "proto") == "swap") { SwapPanel(sp, t); sp.Children.Add(Details(t)); return card; }
 
@@ -1105,25 +1125,8 @@ namespace BcnP2P
             sumB.SetResourceReference(Border.BackgroundProperty, "Bg");
             sp.Children.Add(sumB);
 
-            string[] steps = seller ? new[] { L.T("step.s1"), L.T("step.s2"), L.T("step.s3"), L.T("step.s4") } : new[] { L.T("step.b1"), L.T("step.b2"), L.T("step.b3"), L.T("step.b4") };
-            bool[] done = seller ? new[] { rk >= 5, rk >= 7, rk >= 8, st == "CLOSED" } : new[] { rk >= 6, rk >= 7, rk >= 9, st == "DONE" };
-            var ol = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-            bool currentSet = false;
-            for (int i = 0; i < 4; i++)
-            {
-                bool cur = !done[i] && !currentSet && !Finished(st) && st != "OFFER" && st != "SWAP_OFFER"; if (cur) currentSet = true;   // an offer nobody took: no step has begun
-                var circle = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(done[i] ? 0 : 2) };
-                if (done[i]) { circle.SetResourceReference(Border.BackgroundProperty, "GoodDot"); circle.Child = new TextBlock { Text = "✓", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
-                else
-                {
-                    circle.SetResourceReference(Border.BorderBrushProperty, cur ? "Accent" : "Line");
-                    var n = U.T((i + 1).ToString(), 11, cur ? "Accent" : "Muted"); n.HorizontalAlignment = HorizontalAlignment.Center; n.VerticalAlignment = VerticalAlignment.Center; circle.Child = n;
-                }
-                var lbl = U.T(steps[i], 13, done[i] || cur ? "Text" : "Muted", cur); lbl.VerticalAlignment = VerticalAlignment.Center;
-                var row = U.H(10, circle, lbl); row.Margin = new Thickness(0, i > 0 ? 10 : 0, 0, 0);
-                ol.Children.Add(row);
-            }
-            sp.Children.Add(ol);
+            string[] steps; var done = StepsOf(t, out steps);
+            sp.Children.Add(StepBar(steps, done, Running(st)));
 
             // a finished trade: how it ended, under the steps (an open one has it in the box at the top)
             if (info != null && Finished(st)) { var it = Wrap(U.T(info, 14, "Text")); it.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(it); }
@@ -1276,12 +1279,21 @@ namespace BcnP2P
             var keepT = Wrap(U.T("", 14, "Warn", true)); keepT.TextAlignment = TextAlignment.Center; keepT.MaxWidth = 620; keepT.HorizontalAlignment = HorizontalAlignment.Center;
             RadioButton[] sb, cb = null;
             Action followMarket = null;
-            var totalLbl = U.T("", 12, "Muted");
+            var totalLbl = Wrap(U.T("", 12, "Muted"));
+            // the "Summary" card on the right: what will be published, from where, and the publish button
+            var sumRows = new StackPanel();
+            Action<string, string, string> sumRow = (label, value, brush) =>
+            {
+                var v = Wrap(U.T(value, 13, brush ?? "Text", brush == null)); v.TextAlignment = TextAlignment.Right; v.MaxWidth = 210;
+                var dp = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(v, Dock.Right); dp.Children.Add(v);
+                var l = U.T(label, 13, "Muted"); l.Margin = new Thickness(0, 0, 10, 0); dp.Children.Add(l);
+                sumRows.Children.Add(dp);
+            };
             Action upd = () =>
             {
                 // a swap needs no receive address (BasicSwap uses its own wallets) and only BTC/LTC
                 xaddrBox.Visibility = side == "sell" && proto == "escrow" ? Visibility.Visible : Visibility.Collapsed;
-                noteT.Text = L.T(proto == "swap" ? "create.note.swap" : "create.note") + (proto == "swap" && S.Net == "main" ? "\n\n⚠ " + L.T("swap.main.warn") + " " + SwapLimitText() : "");
+                noteT.Text = L.T(proto == "swap" ? "create.note.swap" : "create.note") + (proto == "swap" && S.Net == "main" ? "\n\n⚠ " + L.T("swap.main.warn") : "");
                 keepT.Text = "⚠ " + L.T(proto == "swap" ? "create.keep.swap" : "create.keep.escrow");
                 if (cb != null)
                 {
@@ -1293,7 +1305,9 @@ namespace BcnP2P
                     if (proto == "swap" && Array.IndexOf(Engine.SwapCoins, coin) < 0) { coin = Engine.SwapCoins[0]; cb[Array.IndexOf(Engine.Coins, coin)].IsChecked = true; }
                 }
                 string xb; bool xblock; xaState.Text = AddrText(xaddr.Text, coin, out xb, out xblock); xaState.SetResourceReference(TextBlock.ForegroundProperty, xb);
-                totalLbl.Text = L.F(side == "sell" ? "create.total.sell" : "create.total.buy", coin);
+                // the market price in the field's label, where the price is typed
+                var mkIn = S.ShowMarket ? Market.RefInCoin(market, coin) : null;
+                totalLbl.Text = L.F(side == "sell" ? "create.total.sell" : "create.total.buy", coin) + (mkIn != null ? " · " + L.F("create.mkprice", Market.Price(mkIn), coin) : "");
                 bool amb1, amb2;
                 decimal a = Amounts.Typed(amount.Text, "BCN", out amb1) ?? 0, tt = Amounts.Typed(total.Text, coin, out amb2) ?? 0;
                 // spendable BCN: a swap uses BasicSwap's own wallet
@@ -1348,7 +1362,7 @@ namespace BcnP2P
                 var inCoin = Market.RefInCoin(market, coin);
                 if (S.ShowMarket && inCoin != null)
                 {
-                    mkLine.Text = L.F("create.market", Market.Price(inCoin), coin, Market.Price(market.Ref));
+                    // the market price itself is in the total's label; here only how far the price is from it
                     var dev = a > 0 && tt > 0 ? Market.Dev(market, Market.OfferUsdt(market, a.ToString(CultureInfo.InvariantCulture), tt.ToString(CultureInfo.InvariantCulture), coin)) : null;
                     if (dev != null)
                     {
@@ -1357,12 +1371,28 @@ namespace BcnP2P
                         if (FarOff(dev)) mkLine.Text += "\n⚠ " + L.F("create.far", FarFactor);
                     }
                     if (market.Stale) { mkLine.Text += "\n⚠ " + L.F("mk.stale", Ago(market.SourceTime)); mkLine.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); }
+                    mkLine.Text = mkLine.Text.Trim();
                 }
                 // nothing to say = no empty gap in the form
                 mkLine.Visibility = mkLine.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+
+                sumRows.Children.Clear();
+                bool sell = side == "sell", ok = a > 0 && tt > 0;
+                sumRow(L.T(sell ? "sum.sell" : "sum.buy"), a > 0 ? Fmt(Amounts.Text(a)) + " BCN" : "—", null);
+                sumRow(L.T(sell ? "sum.get" : "sum.pay"), tt > 0 ? Fmt(Amounts.Text(tt)) + " " + coin : "—", null);
+                if (ok) sumRow(L.T("sum.price"), Market.Price((double)(tt / a)) + " " + coin, "Muted");
+                sumRow(L.T("create.mode"), proto == "swap" ? L.T("proto.swap") : L.T("proto.escrow"), "Muted");
+                if (proto == "escrow") sumRow(L.T("sum.arb"), L.T("sum.arb.v"), "Muted");
+                sumRow(L.T("sum.fee"), proto == "swap" ? L.F("sum.fee.swap", Amounts.Text(Engine.SwapBcnFee)) : L.T("sum.fee.escrow"), "Muted");
+                if (proto == "escrow") sumRow(L.T("sum.valid"), L.T("sum.valid.v"), "Muted");
+                // where the BCN come from when this side pays them
+                string from = proto == "swap" ? L.T("sum.from.bsx") : sell ? L.F("sum.from.w", WalletName(), wi != null && wi.Ok ? ShortAddr(wi.Address) : "—") : null;
+                if (from != null) { var ft = Wrap(U.T(L.T("sum.from") + " " + from, 12, "Text")); ft.Margin = new Thickness(0, 12, 0, 0); sumRows.Children.Add(ft); }
+                if (proto == "swap" && S.Net == "main") { var lt = Wrap(U.T("⚠ " + SwapLimitText(), 12, "Warn")); lt.Margin = new Thickness(0, 8, 0, 0); sumRows.Children.Add(lt); }
             };
             var sideSeg = U.Segmented("cside", new[] { L.T("create.sell"), L.T("create.buy") }, new[] { "sell", "buy" }, side, v => { side = v; upd(); }, out sb);
-            var coinSeg = U.Segmented("ccoin", Engine.Coins, Engine.Coins, coin, v => { coin = v; upd(); if (followMarket != null) followMarket(); }, out cb);
+            // two rows: the long names (USDT-TRC20) fit beside the summary card
+            var coinSeg = U.Segmented("ccoin", Engine.Coins, Engine.Coins, coin, v => { coin = v; upd(); if (followMarket != null) followMarket(); }, out cb, 4);
             coinSeg.HorizontalAlignment = HorizontalAlignment.Left;
             RadioButton[] pb;
             var protoSeg = U.Segmented("cproto", new[] { L.T("proto.escrow"), Protocols.SwapEnabled ? L.T("proto.swap") : L.T("proto.swap.nobsx") },
@@ -1376,7 +1406,7 @@ namespace BcnP2P
             // leaving the field shows what will really be published: without spaces and a "bitcoin:" prefix
             xaddr.LostFocus += (a, b) => { var c = PayAddress.Clean(xaddr.Text); if (c != xaddr.Text) xaddr.Text = c; };
             var fillNote = U.T("", 12, "Muted"); fillNote.TextWrapping = TextWrapping.Wrap; fillNote.Visibility = Visibility.Collapsed;
-            bool filling = false;
+            bool filling = false; decimal mkFactor = 1m;
             Action<string> say = s => { fillNote.Text = s; fillNote.Visibility = s == "" ? Visibility.Collapsed : Visibility.Visible; };
             Action fillMarket = () =>
             {
@@ -1386,19 +1416,23 @@ namespace BcnP2P
                 else if (Nostr.Now() - market.Updated > 1800) { why = L.T("create.fill.old"); lastMarket = DateTime.MinValue; }
                 else if (a <= 0) why = L.T("create.fill.amount");
                 else { v = Market.TotalAtMarket(market, coin, a); if (v == null) why = L.T("create.fill.small"); }
+                // −5% / +5%: the market total moved by the factor, rounded to the coin's units
+                decimal mv;
+                if (v != null && mkFactor != 1m && decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out mv))
+                    v = Amounts.Text(Math.Round(mv * mkFactor, Amounts.Decimals(coin)));
                 filling = true; total.Text = v ?? ""; filling = false;
-                say(why ?? L.F("create.fill.done", Ago(market.Updated) + (market.Indicative ? " (" + L.T("mk.indicative") + ")" : ""))
+                say(why ?? L.F("create.fill.done", Ago(market.Updated) + (market.Indicative ? " (" + L.T("mk.indicative") + ")" : "")) + (mkFactor > 1m ? " +5%" : mkFactor < 1m ? " −5%" : "")
                     + (why == null && market.Stale ? "\n⚠ " + L.F("create.fill.stale", Ago(market.SourceTime)) : ""));
                 fillNote.SetResourceReference(TextBlock.ForegroundProperty, why == null && market.Stale ? "Warn" : "Muted");
                 upd();
             };
             bool follow = false;
             followMarket = () => { if (follow) fillMarket(); };
-            var fillBtn = U.Btn(L.T("create.fill"), "Secondary", (a, b) => { follow = true; fillMarket(); });
-            fillBtn.ToolTip = L.T("create.fill.tip");
+            Func<string, decimal, Button> mkBtn = (text, f) => { var bt = U.Btn(text, "Secondary", (a, b) => { mkFactor = f; follow = true; fillMarket(); }); bt.ToolTip = L.T("create.fill.tip"); bt.Padding = new Thickness(10, 0, 10, 0); return bt; };
+            var fillBtn = mkBtn(L.T("create.fill.m"), 1m);
             amount.TextChanged += (a, b) => { upd(); if (follow) fillMarket(); };
             total.TextChanged += (a, b) => { if (!filling) { follow = false; say(""); } upd(); };
-            var totalRow = U.H(10, total, fillBtn); totalRow.HorizontalAlignment = HorizontalAlignment.Left;
+            var totalRow = U.H(8, total, mkBtn("−5%", 0.95m), fillBtn, mkBtn("+5%", 1.05m)); totalRow.HorizontalAlignment = HorizontalAlignment.Left;
             var totalBox = U.V(5, totalLbl, totalRow, fillNote);
             var publish = U.Btn(L.T("create.publish"), "Primary", (a, b) =>
             {
@@ -1435,24 +1469,32 @@ namespace BcnP2P
                            navs[1].IsChecked = true; Inform(L.T("pub.done.t"), L.T(pr == "swap" ? "create.keep.swap" : "create.keep.escrow"));
                        }, true));
             });
-            publish.HorizontalAlignment = HorizontalAlignment.Center; publish.MinWidth = 320; publish.Height = 48; publish.FontSize = 16;
-            var publishBox = U.V(12, publish, keepT); publishBox.HorizontalAlignment = HorizontalAlignment.Stretch; publishBox.Margin = new Thickness(0, 10, 0, 0);
+            publish.HorizontalAlignment = HorizontalAlignment.Stretch; publish.Height = 46; publish.FontSize = 15;
+            keepT.FontSize = 13; keepT.MaxWidth = double.PositiveInfinity;
+            var publishBox = U.V(12, publish, keepT); publishBox.HorizontalAlignment = HorizontalAlignment.Stretch; publishBox.Margin = new Thickness(0, 16, 0, 0);
             // the amount with its unit, so it is never read as the other coin
             var unit = U.T("BCN", 14, "Muted", true); unit.VerticalAlignment = VerticalAlignment.Center;
             var amountRow = U.H(10, amount, unit); amountRow.HorizontalAlignment = HorizontalAlignment.Left;
-            var form = U.V(16, SwapsShown ? U.Labeled(L.T("create.mode"), enableSw == null ? (FrameworkElement)protoSeg : U.V(6, protoSeg, enableSw)) : null, U.Labeled(L.T("create.side"), sideSeg), U.Labeled(L.T("create.amount"), amountRow), availRow, U.Labeled(L.T("create.coin"), coinSeg), totalBox, sumNote, preview, mkLine, xaddrBox,
-                noteT, publishBox);
-            sideSeg.Width = 320; amount.Width = 320; total.Width = 320; xaddr.Width = 520;
-            // one column: every control starts under its label (fixed widths were centred before)
-            foreach (var c in new FrameworkElement[] { protoSeg, sideSeg, coinSeg }) c.HorizontalAlignment = HorizontalAlignment.Left;
-            protoSeg.Width = 440;   // "Swap (needs BasicSwap)" fits
+            // what and how in one row; the mode only where swaps can be shown
+            var sideBox = U.Labeled(L.T("create.side"), sideSeg);
+            var modeBox = SwapsShown ? U.Labeled(L.T("create.mode"), enableSw == null ? (FrameworkElement)protoSeg : U.V(6, protoSeg, enableSw)) : null;
+            FrameworkElement topRow = modeBox == null ? (FrameworkElement)sideBox : U.Columns("1*", sideBox, 20, null, "1.2*", modeBox);
+            var form = U.V(16, topRow, U.Labeled(L.T("create.amount"), amountRow), availRow, U.Labeled(L.T("create.coin"), coinSeg), totalBox, sumNote, xaddrBox, noteT);
+            sideSeg.HorizontalAlignment = HorizontalAlignment.Stretch; protoSeg.HorizontalAlignment = HorizontalAlignment.Stretch;
+            amount.Width = 300; total.Width = 220; xaddr.Width = 520; xaddr.HorizontalAlignment = HorizontalAlignment.Left;
+            coinSeg.HorizontalAlignment = HorizontalAlignment.Stretch;
+            // the summary: what will be published, and the button with its warning under it
+            var sumCard = U.Card(U.V(0, U.T(L.T("sum.title"), 15, "Text", true), sumRows, mkLine, publishBox));
+            mkLine.Margin = new Thickness(0, 10, 0, 0);
+            sumCard.VerticalAlignment = VerticalAlignment.Top;
             // screenshot hook: BCNP2P_FILL=<amount>|<total>[|swap] pre-fills the form
             var fill = (Environment.GetEnvironmentVariable("BCNP2P_FILL") ?? "").Split('|');
             if (fill.Length >= 2) { amount.Text = fill[0]; total.Text = fill[1]; }
             if (fill.Length >= 3 && fill[2] == "swap" && pb[1].IsEnabled) pb[1].IsChecked = true;
             if (fill.Length >= 4 && fill[3] == "buy") sb[1].IsChecked = true;
             upd(); updCreate = upd;
-            content.Children.Add(U.Scroll(U.Card(form)));
+            var formCard = U.Card(form); formCard.VerticalAlignment = VerticalAlignment.Top;
+            content.Children.Add(U.Scroll(U.Columns("1.5*", formCard, 16, null, "1*", sumCard)));
             ((FrameworkElement)content.Children[0]).VerticalAlignment = VerticalAlignment.Top;
             return g;
         }
@@ -1474,25 +1516,51 @@ namespace BcnP2P
             // disputes apart: won (ended DONE after a dispute), lost, still open
             var mineT = trades.Where(t => Json.S(t, "role") != "arbiter").ToList();
             Func<Dictionary<string, object>, bool> disputed = t => Times(t).ContainsKey("DISPUTE") || Json.S(t, "state") == "DISPUTE" || Json.S(t, "state") == "LOST";
-            int done = mineT.Count(t => (Json.S(t, "state") == "DONE" || Json.S(t, "state") == "CLOSED") && !disputed(t));
+            // completed swaps count too (they were left out: 0 completed after finished swaps)
+            int done = mineT.Count(t => (Json.S(t, "state") == "DONE" || Json.S(t, "state") == "CLOSED" || Json.S(t, "state") == "SWAP_DONE") && !disputed(t));
             int won = mineT.Count(t => disputed(t) && Json.S(t, "state") == "DONE");
             int lost = mineT.Count(t => Json.S(t, "state") == "LOST" || (disputed(t) && Json.S(t, "state") == "CLOSED"));
             int open = mineT.Count(t => Json.S(t, "state") == "DISPUTE");
             int arb = trades.Count(t => Json.S(t, "role") == "arbiter");
-            var stats = U.H(32, Stat(L.T("prof.done"), done.ToString()), Stat(L.T("prof.d.won"), won.ToString()), Stat(L.T("prof.d.lost"), lost.ToString()),
-                Stat(L.T("prof.d.open"), open.ToString()), Stat(L.T("prof.arb"), arb.ToString()));
-            profileBody.Children.Add(U.Card(U.V(10, U.H2(L.T("prof.stats")), stats, U.T(L.T("prof.rating"), 12, "Muted"))));
-            var keys = U.V(10, U.H2(L.T("prof.keys")), U.T(L.T("prof.keys.hint"), 12, "Muted"),
-                KeyRow("Nostr", Nostr.PubKey(S.NostrSk)), KeyRow(L.T("prof.escrow"), S.EscrowPub ?? "—"));
-            var k = U.Card(keys); k.Margin = new Thickness(0, 16, 0, 0);
-            profileBody.Children.Add(k);
+            var npub = Nostr.PubKey(S.NostrSk); var esc = S.EscrowPub ?? "";
+
+            // how others see you: the short key (as in the offers list), a "new member" badge, the way to the offers
+            var av = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(26), Child = new TextBlock { Text = npub.Substring(0, 2).ToUpperInvariant(), FontSize = 18, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            av.SetResourceReference(Border.BackgroundProperty, "NavActive");
+            var nameRow = U.H(10, U.T(string.IsNullOrEmpty(S.Name) ? npub.Substring(0, 6) + "…" : S.Name, 18, "Text", true));
+            if (done < 3) nameRow.Children.Add(Pill(L.T("prof.new"), "Warn"));
+            var who = U.V(4, nameRow, U.T(L.T("prof.seen"), 12, "Muted"), Mono(ShortAddr(npub, 12, 8), 12));
+            who.VerticalAlignment = VerticalAlignment.Center; who.Margin = new Thickness(14, 0, 0, 0);
+            var toOffers = U.Btn(L.T("prof.tooffers"), "Secondary", (a, b) => navs[0].IsChecked = true); toOffers.VerticalAlignment = VerticalAlignment.Center;
+            var hdr = new DockPanel(); DockPanel.SetDock(av, Dock.Left); DockPanel.SetDock(toOffers, Dock.Right);
+            hdr.Children.Add(av); hdr.Children.Add(toOffers); hdr.Children.Add(who);
+            profileBody.Children.Add(U.Card(hdr));
+
+            // the numbers in one row
+            var stats = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5 };
+            foreach (var s in new[] { Stat(L.T("prof.done"), done.ToString()), Stat(L.T("prof.d.won"), won.ToString()), Stat(L.T("prof.d.lost"), lost.ToString()), Stat(L.T("prof.d.open"), open.ToString()), Stat(L.T("prof.arb"), arb.ToString()) })
+                stats.Children.Add(s);
+            var sc = U.Card(U.V(12, U.H2(L.T("prof.stats")), stats)); sc.Margin = new Thickness(0, 16, 0, 0);
+            profileBody.Children.Add(sc);
+
+            // reviews: none yet, said as an empty state
+            var rv = U.V(8, U.H2(L.T("prof.reviews")), U.T(L.T("prof.noreviews"), 14, "Text", true), Wrap(U.T(L.T("prof.rating"), 12, "Muted")));
+            var rc = U.Card(rv); rc.Margin = new Thickness(0, 16, 0, 0);
+
+            // keys short, each with copy, and both at once for an arbiter
+            var both = U.Btn(L.T("prof.copyboth"), "Secondary", (a, b) => { try { Clipboard.SetText("Nostr: " + npub + "\n" + L.T("prof.escrow") + ": " + esc); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
+            both.HorizontalAlignment = HorizontalAlignment.Left; both.Margin = new Thickness(0, 6, 0, 0);
+            var keys = U.V(10, U.H2(L.T("prof.keys")), Wrap(U.T(L.T("prof.keys.hint"), 12, "Muted")), KeyRow("Nostr", npub), KeyRow(L.T("prof.escrow"), esc == "" ? "—" : esc), both);
+            var kc = U.Card(keys); kc.Margin = new Thickness(0, 16, 0, 0);
+            profileBody.Children.Add(U.Columns("1*", rc, 16, null, "1.2*", kc));
         }
 
         static FrameworkElement Stat(string label, string value) { return U.V(2, U.T(value, 22, "Text", true), U.T(label, 12, "Muted")); }
 
         FrameworkElement KeyRow(string label, string value)
         {
-            var f = new TextBox { Text = value, IsReadOnly = true, Style = U.St("Field"), FontFamily = U.Mono, FontSize = 12 };
+            // the key cut short (grey, monospace); the whole key in the tooltip and in the copy
+            var f = Mono(ShortAddr(value, 16, 10), 13, "Text"); f.ToolTip = value; f.VerticalAlignment = VerticalAlignment.Center;
             var copy = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(value); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
             var dp = new DockPanel(); DockPanel.SetDock(copy, Dock.Right); copy.Margin = new Thickness(8, 0, 0, 0);
             dp.Children.Add(copy); dp.Children.Add(f);
@@ -1509,10 +1577,9 @@ namespace BcnP2P
         {
             Grid content;
             var g = PageGrid(out content, U.H1(L.T("nav.settings")));
-            RadioButton[] tb, lb, nb;
+            RadioButton[] tb, nb;
             var theme = U.Segmented("theme", new[] { L.T("set.system"), L.T("set.dark"), L.T("set.light") }, new[] { "system", "dark", "light" }, S.Theme, v => { S.Theme = v; S.Save(); Theme.Apply(v); }, out tb);
-            // 9 choices (system + 8 languages) in 3 columns, as in BCN Wallet
-            var lang = U.Segmented("lang", new[] { L.T("set.system") }.Concat(L.Names).ToArray(), new[] { "system" }.Concat(L.Codes).ToArray(), S.Language, v =>
+            Action<string> applyLang = v =>
             {
                 // the window is rebuilt in the new language and stays on this page: the new navigation starts on
                 // "Offers" while currentPage still said Settings, so the offers table and the market stayed empty
@@ -1522,10 +1589,10 @@ namespace BcnP2P
                     S.Language = v; S.Save(); L.Set(v); SetLangAttr(); Content = BuildRoot();
                     if (navs[pg].IsChecked == true) ShowPage(pg); else navs[pg].IsChecked = true;
                 }));
-            }, out lb, 3);
+            };
             var net = U.Segmented("net", new[] { L.T("net.test"), L.T("net.main") }, new[] { "test", "main" }, S.Net, v => { S.Net = v; S.Save(); lastOffers = DateTime.MinValue; Toast(v == "main" ? L.T("set.mainwarn") : L.T("set.saved"), 8); }, out nb);
-            theme.Width = 360; lang.Width = 420; net.Width = 340;   // "основна мережа" fits
-            foreach (var c in new FrameworkElement[] { theme, lang, net }) c.HorizontalAlignment = HorizontalAlignment.Left;   // under the label, not centred
+            theme.Width = 360; net.Width = 340;   // "основна мережа" fits
+            foreach (var c in new FrameworkElement[] { theme, net }) c.HorizontalAlignment = HorizontalAlignment.Left;   // under the label, not centred
             var relays = new TextBox { Style = U.St("Area"), Text = string.Join("\n", S.Relays), AcceptsReturn = true, Height = 72, FontFamily = U.Mono, FontSize = 12 };
             var walletd = U.Field(S.Walletd, "walletd"); var node = U.Field(S.Node, "node"); var bin = U.Field(S.BinDir, "bin"); var arbs = U.Field(S.ArbitersFile, "arbiters");
             var bsxF = U.Field(S.BasicSwapUrl, "http://127.0.0.1:12700");
@@ -1563,16 +1630,47 @@ namespace BcnP2P
             var mk = U.Segmented("mk", new[] { L.T("set.market.on"), L.T("set.market.off") }, new[] { "on", "off" }, S.ShowMarket ? "on" : "off",
                 v => { S.ShowMarket = v == "on"; S.Save(); if (S.ShowMarket) lastMarket = DateTime.MinValue; else market = null; }, out mb);
             mk.Width = 240; mk.HorizontalAlignment = HorizontalAlignment.Left;
-            var form = U.V(16, U.Labeled(L.T("set.theme"), theme), U.Labeled(L.T("set.market"), mk, L.T("set.market.hint")), U.Labeled(L.T("set.lang"), lang), Settings.MainOnly ? null : U.Labeled(L.T("set.net"), net, L.T("set.net.hint")),
-                U.Labeled(L.T("set.relays"), relays, L.T("set.relays.hint")), U.Labeled(L.T("set.walletd"), walletd, L.T("set.walletd.hint")),
-                U.Labeled(L.T("set.node"), node), U.Labeled(L.T("set.bin"), bin, L.T("set.bin.hint")), U.Labeled(L.T("set.arbs"), arbs, L.T("set.arbs.hint")),
+            // the language as a list (9 buttons took a third of the page)
+            var langBox = new ComboBox { Style = U.St("Combo"), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(langBox, L.T("set.lang"));
+            var lcodes = new[] { "system" }.Concat(L.Codes).ToArray(); var lnames = new[] { L.T("set.system") }.Concat(L.Names).ToArray();
+            for (int i = 0; i < lcodes.Length; i++) langBox.Items.Add(new ComboBoxItem { Content = lnames[i], Tag = lcodes[i] });
+            langBox.SelectedIndex = Math.Max(0, Array.IndexOf(lcodes, S.Language));
+            langBox.SelectionChanged += (a, e) => { var it = langBox.SelectedItem as ComboBoxItem; if (it != null) applyLang((string)it.Tag); };
+            // "Browse…" beside a path
+            Func<TextBox, Action, FrameworkElement> withBrowse = (f, pick) => { var bb = U.Btn(L.T("set.browse"), "Secondary", (a, b) => pick()); bb.Margin = new Thickness(8, 0, 0, 0); bb.Padding = new Thickness(12, 0, 12, 0); var dp = new DockPanel(); DockPanel.SetDock(bb, Dock.Right); dp.Children.Add(bb); dp.Children.Add(f); return dp; };
+            var arbsRow = withBrowse(arbs, () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "JSON|*.json|*.*|*.*" }; try { d.InitialDirectory = Path.GetDirectoryName(arbs.Text); } catch { } if (d.ShowDialog(this) == true) arbs.Text = d.FileName; });
+            var binRow = withBrowse(bin, () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "walletd.exe|walletd.exe|*.exe|*.exe", Title = L.T("set.bin") }; try { d.InitialDirectory = bin.Text; } catch { } if (d.ShowDialog(this) == true) bin.Text = Path.GetDirectoryName(d.FileName); });
+            setRelSt = U.T("", 12, "Muted"); setNodeSt = U.T("", 12, "Muted"); setWalSt = U.T("", 12, "Muted");
+            Func<string, FrameworkElement[], Border> card = (title, items) => { var c = U.Card(U.V(16, new FrameworkElement[] { U.H2(title) }.Concat(items.Where(x => x != null)).ToArray())); c.VerticalAlignment = VerticalAlignment.Top; c.Margin = new Thickness(0, 0, 0, 16); return c; };
+            var cView = card(L.T("set.card.view"), new FrameworkElement[] { U.Labeled(L.T("set.lang"), langBox), U.Labeled(L.T("set.theme"), theme), U.Labeled(L.T("set.market"), mk, L.T("set.market.hint")) });
+            var cArb = card(L.T("set.card.arbs"), new FrameworkElement[] { U.Labeled(L.T("set.arbs"), arbsRow, L.T("set.arbs.hint")) });
+            var cNet = card(L.T("set.card.net"), new FrameworkElement[] { Settings.MainOnly ? null : U.Labeled(L.T("set.net"), net, L.T("set.net.hint")),
+                U.Labeled(L.T("set.relays"), U.V(6, relays, setRelSt), L.T("set.relays.hint")), U.Labeled(L.T("set.node"), U.V(6, node, setNodeSt)) });
+            var cWal = card(L.T("set.card.wallet"), new FrameworkElement[] { U.Labeled(L.T("set.walletd"), U.V(6, walletd, setWalSt), L.T("set.walletd.hint")), U.Labeled(L.T("set.bin"), binRow, L.T("set.bin.hint")),
                 U.Labeled(L.T("set.bsx"), BsxLocal.Available ? (FrameworkElement)U.V(6, bsxF, U.H(14,
                     U.ActionLink(L.T(BsxLocal.InUse(S) ? "bsx.restart" : "bsx.enable"), EnableSwaps, 13),
-                    U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(BsxLocal.Url), 13))) : bsxF, L.T(BsxLocal.Available ? "bsx.set.hint" : "set.bsx.hint")),
-                U.H(10, save, test), check, U.T(L.F("set.version", App.Version, S.DataDir), 11, "Muted"));
-            if (TestWallet.Wanted(S)) form.Children.Insert(0, U.Labeled(L.T("tw.title"), tw, L.T("tw.hint")));
-            content.Children.Add(U.Scroll(U.Card(form)));
+                    U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(BsxLocal.Url), 13))) : bsxF, L.T(BsxLocal.Available ? "bsx.set.hint" : "set.bsx.hint")) });
+            var cols = U.Columns("1*", U.V(0, cView, cArb), 16, null, "1*", U.V(0, cNet, cWal));
+            var form = U.V(0, cols, U.H(10, save, test), check, U.T(L.F("set.version", App.Version, S.DataDir), 11, "Muted"));
+            check.Margin = new Thickness(0, 10, 0, 0); check.TextWrapping = TextWrapping.Wrap;
+            if (TestWallet.Wanted(S)) { var twc = U.Card(U.Labeled(L.T("tw.title"), tw, L.T("tw.hint"))); twc.Margin = new Thickness(0, 0, 0, 16); form.Children.Insert(0, twc); }
+            FillSettingsState();
+            content.Children.Add(U.Scroll(form));
             return g;
+        }
+
+        // the state beside each connection: a dot and a word, refreshed with the window
+        TextBlock setRelSt, setNodeSt, setWalSt;
+        void FillSettingsState()
+        {
+            if (setRelSt == null) return;
+            Action<TextBlock, bool?, string> put = (tb, ok, text) => { tb.Text = (ok == null ? "○ " : "● ") + text; tb.SetResourceReference(TextBlock.ForegroundProperty, ok == true ? "Good" : ok == false ? "Bad" : "Muted"); };
+            put(setRelSt, S.Relays.Count == 0 ? (bool?)null : relayOk, S.Relays.Count == 0 ? L.T("offers.norelay") : relayOk ? L.F("set.st.relays", S.Relays.Count) : L.T("offers.offline.t"));
+            bool nodeOk = wi != null && wi.NodeHeight > 0;
+            put(setNodeSt, wi == null ? (bool?)null : nodeOk, nodeOk ? L.F("set.st.node", wi.NodeHeight) : L.T("wa.nonode"));
+            bool walOk = wi != null && wi.Ok;
+            put(setWalSt, wi == null ? (bool?)null : walOk, walOk ? L.F("set.st.wallet", BcnT(wi.Spendable)) : L.T("set.st.nowallet"));
         }
 
         // ============================================================ refresh
@@ -1591,10 +1689,16 @@ namespace BcnP2P
             // the badge counts the trades that wait for you, not all open ones
             int mine = trades.Count(NeedsMe);
             int active = trades.Count(t => !Finished(Json.S(t, "state")) && Json.S(t, "state") != "OFFER" && Json.S(t, "state") != "WATCHING");
-            tradesBadge.Visibility = mine > 0 ? Visibility.Visible : Visibility.Collapsed;
-            tradesBadgeText.Text = mine.ToString();
+            // the count of active trades on "My trades"; coral when one waits for you, grey when the other side moves
+            tradesBadge.Visibility = active > 0 ? Visibility.Visible : Visibility.Collapsed;
+            tradesBadgeText.Text = active.ToString();
+            tradesBadge.SetResourceReference(Border.BackgroundProperty, mine > 0 ? "Accent" : "Line");
+            if (mine > 0) tradesBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28)); else tradesBadgeText.SetResourceReference(TextBlock.ForegroundProperty, "Text");
             tradesBadge.ToolTip = L.F("needs.badge", mine, active);
-            if (netBanner != null) netBanner.Visibility = S.Net == "main" && !Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible;
+            if (navWalletBal != null) navWalletBal.Text = wi != null && wi.Ok ? Fmt(Math.Floor((decimal)wi.Spendable / Engine.Atomic).ToString("0", CultureInfo.InvariantCulture)) + " BCN" : "";
+            if (navNet2 != null) navNet2.Text = (S.Net == "main" ? L.T("net.main") : L.T("net.test")) + (wi != null && wi.NodeHeight > 0 ? " · " + L.F("nav.block", wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "");
+            // the long banner only for the test network (its coins are worthless); the main network is said in the title bar
+            if (netBanner != null) netBanner.Visibility = S.Net == "main" || Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible;
             if (clockBanner != null)
             {
                 var sk = Nostr.ClockSkew;
@@ -1602,7 +1706,7 @@ namespace BcnP2P
                 if (Math.Abs(sk) > 900) clockText.Text = "⚠ " + ClockText(sk) + " " + L.T("clock.fix");
             }
             navDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, relayOk ? "GoodDot" : "Muted");
-            navNet.Text = L.F("nav.relays", S.Relays.Count) + " · " + (S.Net == "main" ? L.T("net.main") : L.T("net.test"));
+            navNet.Text = L.F("nav.relays", S.Relays.Count);
             navNet.SetResourceReference(TextBlock.ForegroundProperty, relayOk ? "Good" : "Muted");
             FillNavCard();
             if (selKey == null || !trades.Any(t => Json.S(t, "key") == selKey))
@@ -1619,8 +1723,9 @@ namespace BcnP2P
                 var nc = NeedsCard(trades); nc.VerticalAlignment = VerticalAlignment.Top; dock.Children.Add(nc);
                 aside0.Child = dock;
             }
-            if (currentPage == 1) { FillTrades(trades); aside1.Child = BuildAside(sel); }
+            if (currentPage == 1) { FillTrades(trades); sel = trades.FirstOrDefault(t => Json.S(t, "key") == selKey); aside1.Child = BuildAside(sel); }
             if (currentPage == 3) FillProfile(trades);
+            if (currentPage == 4) FillSettingsState();
             if (currentPage == 5) FillWallet();
         }
 

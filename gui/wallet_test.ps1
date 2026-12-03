@@ -29,16 +29,16 @@ function Shut { if (-not $script:p.HasExited) { [void]$script:p.CloseMainWindow(
 try {
     $job = Start-Job $serve -ArgumentList 170, $adr, ("d" * 64), 110; Start-Sleep 3
     Open "5" ""
-    $t0 = Get-Date; while (-not (Has "^6 699\.99842 BCN$") -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep 1 }; Write-Host "     shown after 16+$([int]((Get-Date) - $t0).TotalSeconds) s, window $([int]$script:root.Current.BoundingRectangle.Width)x$([int]$script:root.Current.BoundingRectangle.Height)"; if (-not (Has "^6 699")) { Names | Select-Object -Unique | ForEach-Object { Write-Host "       $_" } }
+    $t0 = Get-Date; while (-not (Has "^1 999\.99842$") -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep 1 }; Write-Host "     shown after 16+$([int]((Get-Date) - $t0).TotalSeconds) s, window $([int]$script:root.Current.BoundingRectangle.Width)x$([int]$script:root.Current.BoundingRectangle.Height)"; if (-not (Has "^1 999\.99842$")) { Names | Select-Object -Unique | ForEach-Object { Write-Host "       $_" } }
     Check (Has "^1 999\.99842 BCN$") "available: 1 999.99842 BCN"
     Check (Has "Підтверджується: 3 000 BCN\. Дозріє за 3 бл\. \(≈ 6 хв\)") "pending 3 000, ready in 3 blocks (height 168, top 170, depth 6)"
     Check (Has "В ескроу: 1 000 BCN \(угод: 1\)") "escrow counts only LOCKED (READY, RELEASED do not)"
     Check (Has "Можна забрати: 700 BCN") "claimable 700"
-    Check (Has "^6 699\.99842 BCN$") "total"
+    Check ((Has "^Доступно$") -and (Has "^1 999\.99842$") -and (Has "^В ескроу$")) "balance strip: available, in escrow (Wallet A: no total)"
     Check ((Names) -contains "Внесок в ескроу #cdcdcd") "history: deposit linked to its trade"
-    Check ((Has "^−1 000\.00158$") -and (Has "комісія 0\.00158")) "history: deposit with fee"
+    Check ((Has "^−1 000\.00158$") -and (Has "^0\.00158$")) "history: deposit with its fee in the fee column"
     Check ((Has "^\+3 000$") -and -not (Has "0\.01914192")) "history: incoming, the sender's fee is not shown as ours"
-    Check (@(All | ? { $_.Current.ControlType.ProgrammaticName -eq "ControlType.Edit" -and $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -eq $adr }).Count -eq 1) "address shown"
+    Check ((Has "^bcnZAAAA…AAAAAA$") -and (Has "^Копіювати$") -and (Has "^QR / отримати$")) "address shown short, with copy and QR"
     Check (-not ((Names) -ccontains "Надіслати BCN")) "no sending from a walletd that is not the app's test wallet"
     Shot "wallet"; Shut
     Open "1" $k
@@ -57,7 +57,7 @@ try {
     $job = Start-Job $serve -ArgumentList 3668500, $adr, ("d" * 64), 25; Start-Sleep 3
     Open "5" ""; Check ((Has "не тієї мережі") -and -not (Has "1 999") -and -not (Has "^Ваша адреса$")) "main network walletd in test mode: warning, no balance, no address"; Shut
     [void](Wait-Job $job -Timeout 60); Remove-Job $job -Force
-    Open "5" "" "en" "dark"; Check (Has "wallet does not answer") "no walletd: said so (English, dark)"; Shot "wallet-none"; Shut
+    Open "5" "" "en" "dark"; Start-Sleep 5; Check (Has "wallet does not answer") "no walletd: said so (English, dark)"; Shot "wallet-none"; Shut
 } finally { Shut; Get-Job | Remove-Job -Force }
 Remove-Item -Recurse -Force $d
 Write-Host ("=== RESULT: " + $(if ($script:good) { "ALL OK" } else { "SOME CHECKS FAILED" }))

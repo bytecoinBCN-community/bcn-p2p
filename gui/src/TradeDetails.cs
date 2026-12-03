@@ -100,6 +100,8 @@ namespace BcnP2P
             if (mine.Count == 0)
             {
                 var n = Wrap(U.T(active > 0 ? L.F("needs.none", active) : L.T("needs.empty"), 12, "Muted")); n.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(n);
+                // the active trades one click away
+                if (active > 0) { var go = U.ActionLink(L.F("needs.active", active) + " →", () => { tradeFilter = "active"; if (tradeTabs != null) tradeTabs[1].IsChecked = true; navs[1].IsChecked = true; }, 13); go.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(go); }
                 return card;
             }
             foreach (var t in mine.Take(5))
@@ -131,12 +133,127 @@ namespace BcnP2P
             return g;
         }
 
+        RadioButton[] tradeTabs;
         UIElement BuildTradeFilter()
         {
-            RadioButton[] fb;
-            var seg = U.Segmented("tfilter", new[] { L.T("tr.active"), L.T("tr.finished"), L.T("tr.all") }, new[] { "active", "finished", "all" }, tradeFilter, v => { tradeFilter = v; Refresh(); }, out fb);
-            seg.Width = 360; seg.HorizontalAlignment = HorizontalAlignment.Left; seg.Margin = new Thickness(0, 0, 0, 12);
+            var seg = U.Segmented("tfilter", new[] { L.T("tr.all"), L.T("tr.active"), L.T("tr.finished") }, new[] { "all", "active", "finished" }, tradeFilter, v => { tradeFilter = v; Refresh(); }, out tradeTabs);
+            seg.Width = 420; seg.HorizontalAlignment = HorizontalAlignment.Left; seg.Margin = new Thickness(0, 0, 0, 12);
             return seg;
+        }
+
+        // the tabs say how many trades each holds
+        void CountTabs(List<Dictionary<string, object>> trades)
+        {
+            if (tradeTabs == null || tradeTabs.Length < 3) return;
+            int fin = trades.Count(x => Finished(Json.S(x, "state")));
+            tradeTabs[0].Content = L.T("tr.all") + " · " + trades.Count;
+            tradeTabs[1].Content = L.T("tr.active") + " · " + (trades.Count - fin);
+            tradeTabs[2].Content = L.T("tr.finished") + " · " + fin;
+        }
+
+        // a status in a rounded frame, coloured by meaning
+        static Border Pill(string text, string brush)
+        {
+            var t = U.T(text, 11, brush, true);
+            var b = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 2, 9, 3), BorderThickness = new Thickness(1), Child = t, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            b.SetResourceReference(Border.BorderBrushProperty, brush);
+            b.SetResourceReference(Border.BackgroundProperty, brush == "Good" ? "GoodBg" : brush == "Warn" ? "WarnBg" : brush == "Bad" ? "BadBg" : "Bg");
+            return b;
+        }
+
+        // the 4 steps of a trade and which are done (escrow by side, swap by BasicSwap's progress)
+        static bool[] StepsOf(Dictionary<string, object> t, out string[] labels)
+        {
+            var st = Json.S(t, "state"); bool seller = Json.S(t, "side") == "seller";
+            if (Json.S(t, "proto") == "swap")
+            {
+                var coin = Json.S(t, "coin");
+                labels = new[] { L.T("swap.s1"), L.F("swap.s2", coin), L.T("swap.s3"), L.T("swap.s4") };
+                // off the normal path the steps show how far the swap got before it stopped
+                int rk = Engine.SwapRefundPath(st) || st == "SWAP_ERROR" ? Math.Max(1, Engine.SwapRank(Json.S(t, "swap_reached") ?? "SWAP_BID")) : Engine.SwapRank(st);
+                return new[] { rk >= 1 && st != "SWAP_OFFER", rk >= 2, rk >= 3, st == "SWAP_DONE" };
+            }
+            int r = Rank(st);
+            labels = seller ? new[] { L.T("step.s1"), L.T("step.s2"), L.T("step.s3"), L.T("step.s4") } : new[] { L.T("step.b1"), L.T("step.b2"), L.T("step.b3"), L.T("step.b4") };
+            return seller ? new[] { r >= 5, r >= 7, r >= 8, st == "CLOSED" } : new[] { r >= 6, r >= 7, r >= 9, st == "DONE" };
+        }
+
+        static bool Running(string st) { return !Finished(st) && st != "OFFER" && st != "SWAP_OFFER"; }
+
+        // the step now under way, 1..4; 0 when none is (an offer, a finished trade)
+        static int CurStep(Dictionary<string, object> t)
+        {
+            if (!Running(Json.S(t, "state"))) return 0;
+            string[] l; var d = StepsOf(t, out l);
+            for (int i = 0; i < 4; i++) if (!d[i]) return i + 1;
+            return 0;
+        }
+
+        // the status for the trade panel header: "In progress · step N of 4" while it runs normally
+        static Border StatusPill(Dictionary<string, object> t)
+        {
+            var st = Json.S(t, "state"); int n = CurStep(t);
+            if (n > 0 && !NeedsMe(t) && st != "SWAP_ERROR" && st != "SWAP_REFUNDING" && st != "DISPUTE") return Pill(L.F("tr.going", n), "Warn");
+            return Pill(Outcome(t), OutcomeBrush(t));
+        }
+
+        // the steps in one row: circles joined by a line, green up to where the trade got
+        static FrameworkElement StepBar(string[] steps, bool[] done, bool active)
+        {
+            var g = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+            bool currentSet = false;
+            for (int i = 0; i < 4; i++)
+            {
+                g.ColumnDefinitions.Add(new ColumnDefinition());
+                bool cur = !done[i] && !currentSet && active; if (cur) currentSet = true;
+                var circle = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(done[i] ? 0 : 2) };
+                if (done[i]) { circle.SetResourceReference(Border.BackgroundProperty, "GoodDot"); circle.Child = new TextBlock { Text = "✓", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
+                else
+                {
+                    circle.SetResourceReference(Border.BackgroundProperty, "Card");
+                    circle.SetResourceReference(Border.BorderBrushProperty, cur ? "Accent" : "Line");
+                    var n = U.T((i + 1).ToString(), 11, cur ? "Accent" : "Muted", true); n.HorizontalAlignment = HorizontalAlignment.Center; n.VerticalAlignment = VerticalAlignment.Center; circle.Child = n;
+                }
+                var top = new Grid();
+                top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); top.ColumnDefinitions.Add(new ColumnDefinition());
+                for (int side = 0; side < 2; side++)
+                {
+                    if ((side == 0 && i == 0) || (side == 1 && i == 3)) continue;
+                    var ln = new Border { Height = 2, VerticalAlignment = VerticalAlignment.Center };
+                    ln.SetResourceReference(Border.BackgroundProperty, (side == 0 ? done[i - 1] : done[i]) ? "GoodDot" : "Line");
+                    Grid.SetColumn(ln, side == 0 ? 0 : 2); top.Children.Add(ln);
+                }
+                Grid.SetColumn(circle, 1); top.Children.Add(circle);
+                var lbl = U.T(steps[i], 11, done[i] || cur ? "Text" : "Muted", cur); lbl.TextWrapping = TextWrapping.Wrap; lbl.TextAlignment = TextAlignment.Center;
+                lbl.Margin = new Thickness(4, 6, 4, 0); lbl.HorizontalAlignment = HorizontalAlignment.Center;
+                var col = U.V(0, top, lbl); Grid.SetColumn(col, i); g.Children.Add(col);
+            }
+            return g;
+        }
+
+        // "you give -> you get": the two sums of the trade side by side
+        static FrameworkElement GiveGet(string give, string get, bool ended)
+        {
+            Func<string, string, FrameworkElement> half = (label, sum) => U.V(4, U.T(L.T(label), 12, "Muted"), Wrap(U.T(sum, 18, "Text", true)));
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            var a = half(ended ? "gg.gave" : "gg.give", give); var b = half(ended ? "gg.got" : "gg.get", get);
+            var arrow = U.T("→", 20, "Muted"); arrow.VerticalAlignment = VerticalAlignment.Bottom; arrow.Margin = new Thickness(12, 0, 12, 0);
+            Grid.SetColumn(arrow, 1); Grid.SetColumn(b, 2);
+            g.Children.Add(a); g.Children.Add(arrow); g.Children.Add(b);
+            var box = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 12, 14, 12), Child = g, Margin = new Thickness(0, 14, 0, 0) };
+            box.SetResourceReference(Border.BackgroundProperty, "Bg");
+            return box;
+        }
+
+        // the "now" box: what is happening and whether it waits for you
+        static Border NowBox(string text, bool you)
+        {
+            var nowT = Wrap(U.T(text, 14, "Text", true));
+            var b = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(4, 0, 0, 0), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 14, 0, 0),
+                Child = U.V(4, U.T((you ? L.T("aside.now.you") : L.T("aside.now")).ToUpper(), 11, you ? "Accent" : "Muted", true), nowT) };
+            b.SetResourceReference(Border.BackgroundProperty, "Bg"); b.SetResourceReference(Border.BorderBrushProperty, you ? "Accent" : "Line");
+            return b;
         }
 
         bool InFilter(Dictionary<string, object> t)
@@ -155,7 +272,7 @@ namespace BcnP2P
             var key = Json.S(t, "key");
             var box = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
             bool open = openDetails.Contains(key);
-            box.Children.Add(U.ActionLink((open ? "▾ " : "▸ ") + L.T("det.title"), () => { if (!openDetails.Remove(key)) openDetails.Add(key); Refresh(); }, 14));
+            box.Children.Add(U.ActionLink((open ? "▾ " : "▸ ") + L.T(Json.S(t, "proto") == "swap" ? "det.title.swap" : "det.title"), () => { if (!openDetails.Remove(key)) openDetails.Add(key); Refresh(); }, 14));
             if (!open) return box;
             Action<string> head = s => U.Add(box, U.T(s, 13, "Muted", true), 14);
             Action<string, string, bool> row = (label, val, copy) =>
@@ -194,7 +311,14 @@ namespace BcnP2P
             if (!arb)
             {
                 head(L.T("det.chain"));
-                if (swap) { row(L.T("det.bsx"), Json.S(t, "bsx_offer"), true); row(L.T("det.bsxbid"), Json.S(t, "bsx_bid"), true); }
+                if (swap)
+                {
+                    // BasicSwap's own words for the state: for support, not for reading every day
+                    var bs = Json.S(t, "bsx_state");
+                    row(L.T("det.bsxstate"), bs == null ? null : bs + (Json.S(t, "bsx_state_description") != null ? " — " + Json.S(t, "bsx_state_description") : ""), false);
+                    row(L.T("det.bsx"), Json.S(t, "bsx_offer"), true); row(L.T("det.bsxbid"), Json.S(t, "bsx_bid"), true);
+                    var nt = Wrap(U.T(L.T("swap.note"), 12, "Muted")); U.Add(box, nt, 8);
+                }
                 else
                 {
                     row(L.T("det.escrow"), Json.S(t, "address"), true);
