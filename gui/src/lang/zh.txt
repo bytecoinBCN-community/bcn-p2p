@@ -674,3 +674,5 @@ bsx.st.run = BasicSwap 运行中
 bsx.st.busy = 互换进行中
 bsx.st.off = 已停止
 bsx.wal.stopped = BasicSwap 已停止：在您启动它之前，互换钱包和互换不可用。
+limit.escrow = 主网目前的限制：每笔交易最多 {0} BCN，24 小时内最多 {1} 笔交易。
+limit.count = 互换也计入 24 小时内的 {0} 笔交易。

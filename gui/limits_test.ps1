@@ -42,6 +42,16 @@ try {
         Fill $d 1 "taker" 0 "swap"
         $o = Eng $b.exe $d "offer buy 10 LTC 0.01 - swap"; Check ($o -match "over the swap limit: at most 20 swaps") "20 swaps today: the 21st refused: $o"
         $o = Eng $b.exe $d "offer buy 10 BTC 0.01"; Check ($o -notmatch "over the (swap )?limit") "20 swaps + 25 escrow trades today: an escrow offer still passes"
+        # taking someone's offer is limited the same way (take-test: an offer made up locally, the real Take)
+        $d = Profile "main" "http://127.0.0.1:1"; $tmp += $d
+        $o = Eng $b.exe $d "take-test sell 50000.00000001 BTC 0.01"; Check ($o -match "over the limit: at most 50000 BCN") "take: 50 000.00000001 BCN refused: $o"
+        $o = Eng $b.exe $d "take-test sell 50000 BTC 0.01"; Check ($o -notmatch "over the (swap )?limit") "take: 50 000 BCN passes the limits (stops later: $o)"
+        $o = Eng $b.exe $d "take-test sell 20000.00000001 LTC 0.01 swap"; Check ($o -match "over the swap limit: at most 20000 BCN") "take swap: 20 000.00000001 BCN refused: $o"
+        $o = Eng $b.exe $d "take-test sell 20000 LTC 0.01 swap"; Check ($o -notmatch "over the (swap )?limit") "take swap: 20 000 BCN passes the limits (stops later: $o)"
+        Fill $d 20 "taker" 0 "swap"
+        $o = Eng $b.exe $d "take-test sell 10 LTC 0.01 swap"; Check ($o -match "over the swap limit: at most 20 swaps") "take swap: 20 swaps today, the 21st refused: $o"
+        Fill $d 30 "taker"
+        $o = Eng $b.exe $d "take-test sell 10 BTC 0.01"; Check ($o -match "over the limit: at most 50 trades") "take: 50 trades today (20 swaps + 30 escrow), the 51st refused: $o"
     }
     Write-Host "=== test build, net=test: no limits"
     $d = Profile "test"; $tmp += $d; Fill $d 150 "maker"

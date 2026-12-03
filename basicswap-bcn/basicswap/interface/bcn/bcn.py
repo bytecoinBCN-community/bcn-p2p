@@ -72,7 +72,9 @@ class BCNInterface(XMRInterface):
 
     def is_transient_error(self, ex) -> bool:
         s = str(ex).lower()
-        if any(x in s for x in ("not enough", "connection", "timed out", "busy", "did not start")):
+        # network faults too (Windows: "[Errno 11001] getaddrinfo failed", "forcibly closed"; Linux: "name resolution")
+        if any(x in s for x in ("not enough", "connection", "timed out", "busy", "did not start", "getaddrinfo",
+                                "name resolution", "urlopen error", "forcibly closed", "network is unreachable")):
             return True
         return CoinInterface.is_transient_error(self, ex)
 

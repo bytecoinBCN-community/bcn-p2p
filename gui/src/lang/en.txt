@@ -674,3 +674,5 @@ bsx.st.run = BasicSwap is running
 bsx.st.busy = swap in progress
 bsx.st.off = stopped
 bsx.wal.stopped = BasicSwap is stopped: swap wallets and swaps are unavailable until you start it.
+limit.escrow = Main network limits for now: at most {0} BCN per trade and {1} trades in 24 hours.
+limit.count = They also count towards the {0} trades in 24 hours.

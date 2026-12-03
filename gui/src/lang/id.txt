@@ -674,3 +674,5 @@ bsx.st.run = BasicSwap berjalan
 bsx.st.busy = swap berlangsung
 bsx.st.off = berhenti
 bsx.wal.stopped = BasicSwap berhenti: dompet swap dan swap tidak tersedia sampai Anda memulainya.
+limit.escrow = Batas jaringan utama untuk saat ini: paling banyak {0} BCN per transaksi dan {1} transaksi dalam 24 jam.
+limit.count = Swap juga dihitung dalam {0} transaksi per 24 jam.

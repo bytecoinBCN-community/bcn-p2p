@@ -674,3 +674,5 @@ bsx.st.run = BasicSwap en marcha
 bsx.st.busy = swap en curso
 bsx.st.off = detenido
 bsx.wal.stopped = BasicSwap está detenido: los monederos de swap y los swaps no están disponibles hasta que lo inicie.
+limit.escrow = Límites de la red principal por ahora: como máximo {0} BCN por operación y {1} operaciones en 24 horas.
+limit.count = También cuentan para las {0} operaciones en 24 horas.

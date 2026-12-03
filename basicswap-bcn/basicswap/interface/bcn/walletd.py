@@ -16,7 +16,14 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
+
+try:
+    from basicswap.util import TemporaryError
+except Exception:  # standalone use (tests without BasicSwap)
+    class TemporaryError(ValueError):
+        pass
 
 MAIN = "main"
 EXIT_WRONG_PASSWORD = 207  # walletd 3.5.1: "Wallet file invalid or wrong password"
@@ -64,8 +71,19 @@ def json_rpc(url: str, method: str, params=None, timeout: int = 120):
     req = urllib.request.Request(
         url + "/json_rpc", data=body, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        rv = json.loads(r.read())
+    # The network failing (DNS "getaddrinfo failed", a dropped connection, a timeout) is temporary: as a plain error
+    # BasicSwap put every swap in progress into "Error" on the first failed node call (03.12.2026: the internet was
+    # down for a few hours at night, both sides' bids stopped and needed a manual edit). TemporaryError keeps them
+    # going and retried; the text also carries BasicSwap's own marker "no connection to daemon".
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            rv = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code >= 500:
+            raise TemporaryError(f"{method}: no connection to daemon (HTTP {e.code})") from e
+        raise
+    except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
+        raise TemporaryError(f"{method}: no connection to daemon ({getattr(e, 'reason', e)})") from e
     if "error" in rv:
         e = rv["error"]
         raise ValueError(f"{method}: {e.get('message', e)} (code {e.get('code')})")

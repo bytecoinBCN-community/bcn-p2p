@@ -16,6 +16,7 @@ cryptography alone. Escrow trades stay as in 0.1.0.
 - **Risks:** the BCN part of BasicSwap has not been independently reviewed; use only sums you can lose. The Windows
   build of the Bytecoin programs (3.5.1 with the bcn-p2p patches, as in 0.1.0) is not reproducible yet.
 - **Also new:** offers load right after the start with a progress view; `data\startup.log` for slow starts.
+- **New interface:** the connected wallet on every page, a clearer Wallet tab (balances and swap wallets in one table, with buttons to start or stop BasicSwap), trades with a step bar, and a summary card with the limits when creating an offer.
 
 **Download:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 MB): unpack and run `BCNP2P.exe`. Not signed:
 compare with `SHA256SUMS`. README in all 8 languages inside.
@@ -41,6 +42,7 @@ solo por criptografía. Las operaciones con escrow siguen como en 0.1.0.
   compilación para Windows de los programas de Bytecoin (3.5.1 con los parches de bcn-p2p, como en 0.1.0) aún no es
   reproducible.
 - **También nuevo:** las ofertas cargan justo al inicio con indicador de progreso; `data\startup.log` para inicios lentos.
+- **Nueva interfaz:** el monedero conectado en cada página, una pestaña Monedero más clara (saldos y monederos de swap en una tabla, con botones para iniciar o detener BasicSwap), operaciones con barra de pasos y una tarjeta de resumen con los límites al crear una oferta.
 
 **Descarga:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 MB): descomprima y ejecute `BCNP2P.exe`. Sin firma:
 compruebe con `SHA256SUMS`.
@@ -66,6 +68,7 @@ hanya dengan kriptografi. Transaksi escrow tetap seperti di 0.1.0.
 - **Risiko:** bagian BCN di BasicSwap belum ditinjau secara independen; gunakan hanya jumlah yang siap Anda relakan.
   Build Windows program Bytecoin (3.5.1 dengan patch bcn-p2p, seperti di 0.1.0) belum dapat direproduksi.
 - **Juga baru:** penawaran dimuat segera saat mulai dengan indikator; `data\startup.log` untuk awal yang lambat.
+- **Antarmuka baru:** dompet yang terhubung di setiap halaman, tab Dompet yang lebih jelas (saldo dan dompet swap dalam satu tabel, dengan tombol untuk memulai atau menghentikan BasicSwap), transaksi dengan bilah langkah, dan kartu ringkasan berisi batas saat membuat penawaran.
 
 **Unduh:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 MB): ekstrak dan jalankan `BCNP2P.exe`. Tanpa tanda
 tangan: cocokkan dengan `SHA256SUMS`.
@@ -91,6 +94,7 @@ por criptografia. As negociações com escrow continuam como na 0.1.0.
 - **Riscos:** a parte de BCN no BasicSwap não teve revisão independente; use só valores que você pode perder. A versão
   para Windows dos programas do Bytecoin (3.5.1 com os patches do bcn-p2p, como na 0.1.0) ainda não é reproduzível.
 - **Também novo:** as ofertas carregam logo no início com indicador de progresso; `data\startup.log` para inícios lentos.
+- **Nova interface:** a carteira conectada em cada página, uma aba Carteira mais clara (saldos e carteiras de swap numa tabela, com botões para iniciar ou parar o BasicSwap), negociações com barra de etapas e um cartão de resumo com os limites ao criar uma oferta.
 
 **Download:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 MB): descompacte e rode `BCNP2P.exe`. Sem
 assinatura: confira com `SHA256SUMS`.
@@ -115,6 +119,7 @@ kriptografiyle hareket eder. Emanetli (escrow) işlemler 0.1.0'daki gibi kalır.
 - **Riskler:** BasicSwap'in BCN kısmı bağımsız olarak incelenmedi; yalnızca kaybedebileceğiniz tutarları kullanın.
   Bytecoin programlarının Windows derlemesi (0.1.0'daki gibi bcn-p2p yamalı 3.5.1) henüz yeniden üretilebilir değil.
 - **Ayrıca yeni:** teklifler açılışta ilerleme göstergesiyle hemen yüklenir; yavaş açılışlar için `data\startup.log`.
+- **Yeni arayüz:** her sayfada bağlı cüzdan, daha açık bir Cüzdan sekmesi (bakiyeler ve takas cüzdanları tek tabloda, BasicSwap'i başlatma veya durdurma düğmeleriyle), adım çubuklu işlemler ve ilan oluştururken sınırları gösteren bir özet kartı.
 
 **İndir:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 MB): açın ve `BCNP2P.exe`'yi çalıştırın. İmzasız:
 `SHA256SUMS` ile karşılaştırın.
@@ -140,6 +145,7 @@ BCN P2P 0.1.1 додає **атомарні свопи BCN ↔ BTC і BCN ↔ LT
 - **Ризики:** BCN-частину BasicSwap ще ніхто незалежно не перевіряв; використовуйте лише суми, які можете втратити.
   Windows-збірка програм Bytecoin (3.5.1 з патчами bcn-p2p, як у 0.1.0) поки не відтворювана.
 - **Також нове:** оголошення завантажуються одразу після запуску з індикатором; `data\startup.log` для повільних запусків.
+- **Новий інтерфейс:** підключений гаманець на кожній сторінці, зрозуміліша вкладка «Гаманець» (баланси й гаманці свопів в одній таблиці, з кнопками запуску й зупинки BasicSwap), угоди зі смугою кроків і картка «Підсумок» із лімітами при створенні оголошення.
 
 **Завантаження:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 МБ): розпакуйте й запустіть `BCNP2P.exe`.
 Без підпису: звірте з `SHA256SUMS`.
@@ -165,6 +171,7 @@ nhờ mật mã. Giao dịch ký quỹ (escrow) giữ nguyên như 0.1.0.
 - **Rủi ro:** phần BCN của BasicSwap chưa được xem xét độc lập; chỉ dùng số tiền bạn có thể mất. Bản dựng Windows của
   các chương trình Bytecoin (3.5.1 kèm bản vá bcn-p2p, như 0.1.0) chưa tái lập được.
 - **Cũng mới:** tin đăng tải ngay khi khởi động kèm chỉ báo tiến trình; `data\startup.log` cho lần khởi động chậm.
+- **Giao diện mới:** ví đã kết nối trên mọi trang, thẻ Ví rõ ràng hơn (số dư và ví hoán đổi trong một bảng, có nút khởi động hoặc dừng BasicSwap), giao dịch có thanh các bước, và thẻ tóm tắt kèm giới hạn khi tạo tin đăng.
 
 **Tải về:** `BCNP2P-0.1.1-win-portable.zip` (Windows 10/11 x64, 44 MB): giải nén và chạy `BCNP2P.exe`. Chưa ký: đối
 chiếu với `SHA256SUMS`.
@@ -186,6 +193,7 @@ BCN P2P 0.1.1 通过 BasicSwap 新增 **BCN ↔ BTC 和 BCN ↔ LTC 原子互换
 - **风险：** BasicSwap 中的 BCN 部分尚未经过独立审查；只使用您能承受损失的金额。Bytecoin 程序的 Windows 版本
   （与 0.1.0 相同，3.5.1 加 bcn-p2p 补丁）尚不可复现构建。
 - **其他新内容：** 启动后立即加载报价并显示进度；启动缓慢时可查看 `data\startup.log`。
+- **新界面：** 每个页面都显示已连接的钱包；更清晰的钱包页（余额和互换钱包在同一表格中，并可启动或停止 BasicSwap）；带步骤条的交易；创建广告时的摘要卡片显示限额。
 
 **下载：** `BCNP2P-0.1.1-win-portable.zip`（Windows 10/11 x64，44 MB）：解压后运行 `BCNP2P.exe`。未签名：请与
 `SHA256SUMS` 核对。

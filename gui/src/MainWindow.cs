@@ -259,6 +259,13 @@ namespace BcnP2P
 
         // Runs an engine operation off the UI thread; errors go to a toast.
         // errors a user can meet in an ordinary trade, in the UI language; called on a background thread
+        // the main-network limits where an amount is chosen: escrow 50 000 BCN / 50 trades a day (swaps count there too),
+        // swaps 20 000 BCN / 20 a day on top
+        static string LimitText(bool swap)
+        {
+            var esc = L.F("limit.escrow", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay);
+            return swap ? SwapLimitText() + " " + L.F("limit.count", Engine.MainMaxPerDay) : esc;
+        }
         static string SwapLimitText() { return L.F("swap.limit", Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.SwapMaxPerDay); }
         string Explain(string err)
         {
@@ -333,6 +340,8 @@ namespace BcnP2P
             if (Settings.MainOnly || S.Net == "main")
             {
                 var warn = U.T("⚠ " + L.T("banner.short"), 12, "Warn", true); warn.VerticalAlignment = VerticalAlignment.Center; warn.Margin = new Thickness(18, 0, 0, 0);
+                // the full text with the limits on hover
+                warn.ToolTip = L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay) + (SwapsShown ? "\n" + SwapLimitText() : "");
                 brand.Children.Add(warn);
             }
             title.Children.Add(brand);
@@ -941,6 +950,7 @@ namespace BcnP2P
             var lack = iSell && o.Proto != "swap" && am0 != null ? ShortText((long)(am0.Value * Engine.Atomic)) : null;
             if (lack != null) text += "\n\n⚠ " + lack;
             bool swap = o.Proto == "swap";  // BasicSwap pays and receives with its own wallets: no address to give
+            if (S.Net == "main") text += "\n\n⚠ " + LimitText(swap);
             ShowModal(L.T("take.title"), text + "\n\n" + L.T(swap ? "take.note.swap" : "take.note"), iSell && !swap ? L.F("take.xaddr", o.Coin) : null, iSell ? L.T("take.sellok") : L.T("take.buyok"), x =>
             {
                 Bg(L.T("toast.taking"), () => { selKey = E.Take(o, x); }, () => { navs[1].IsChecked = true; Toast(L.T("toast.taken"), 8); });
@@ -1384,7 +1394,7 @@ namespace BcnP2P
                 // where the BCN come from when this side pays them
                 string from = proto == "swap" ? L.T("sum.from.bsx") : sell ? L.F("sum.from.w", WalletName(), wi != null && wi.Ok ? ShortAddr(wi.Address) : "—") : null;
                 if (from != null) { var ft = Wrap(U.T(L.T("sum.from") + " " + from, 12, "Text")); ft.Margin = new Thickness(0, 12, 0, 0); sumRows.Children.Add(ft); }
-                if (proto == "swap" && S.Net == "main") { var lt = Wrap(U.T("⚠ " + SwapLimitText(), 12, "Warn")); lt.Margin = new Thickness(0, 8, 0, 0); sumRows.Children.Add(lt); }
+                if (S.Net == "main") { var lt = Wrap(U.T("⚠ " + LimitText(proto == "swap"), 12, "Warn")); lt.Margin = new Thickness(0, 8, 0, 0); sumRows.Children.Add(lt); }
                 // no wallet answering: an escrow offer cannot be published (a swap pays through BasicSwap)
                 bool noWallet = proto == "escrow" && wi != null && !wi.Ok;   // not while the first answer is awaited
                 if (publish != null) publish.IsEnabled = !noWallet;

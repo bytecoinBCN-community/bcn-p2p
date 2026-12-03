@@ -674,3 +674,5 @@ bsx.st.run = BasicSwap çalışıyor
 bsx.st.busy = takas sürüyor
 bsx.st.off = durduruldu
 bsx.wal.stopped = BasicSwap durduruldu: başlatana kadar takas cüzdanları ve takaslar kullanılamaz.
+limit.escrow = Ana ağ sınırları şimdilik: işlem başına en fazla {0} BCN ve 24 saatte {1} işlem.
+limit.count = Takaslar da 24 saatteki {0} işleme sayılır.

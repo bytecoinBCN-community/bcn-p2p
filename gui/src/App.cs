@@ -141,6 +141,15 @@ namespace BcnP2P
                                 "  [" + o.Proto + " v" + o.Pv + (o.Supported ? "" : " (not supported yet)") + "]");
                         break;
                     case "take": { var o = e.Offers().First(x => x.Id.StartsWith(a(1))); Console.WriteLine("take sent " + e.Take(o, a(2))); break; }
+                    // test only (limits_test.ps1): take-test SIDE AMOUNT COIN TOTAL [PROTO] runs Take on an offer made up here,
+                    // without relays: the limits are checked before anything goes out (it stops later, at the network)
+                    case "take-test":
+                    {
+                        var proto = a(5) ?? "escrow"; var pr = Protocols.Get(proto);
+                        var o = new Engine.Offer { Id = "test", Side = a(1), Amount = a(2), Coin = a(3), Total = a(4), Proto = proto, Pv = pr.Versions[pr.Versions.Length - 1],
+                            Bsx = proto == "swap" ? "00" : null, Maker = new string('0', 64), Ev = new System.Collections.Generic.Dictionary<string, object> { { "tags", new System.Collections.Generic.List<object>() } } };
+                        Console.WriteLine("take sent " + e.Take(o, "bc1qtest")); break;
+                    }
                     // offer SIDE AMOUNT COIN TOTAL [XADDR|-] [PROTO]
                     case "offer": Console.WriteLine("offer " + e.CreateOffer(a(1), a(2), a(3), a(4), a(5) == "-" ? null : a(5), a(6) ?? "escrow") + ":"); break;
                     case "deposit": e.Deposit(key(a(1))); break;

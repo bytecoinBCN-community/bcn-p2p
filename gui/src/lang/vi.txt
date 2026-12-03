@@ -674,3 +674,5 @@ bsx.st.run = BasicSwap đang chạy
 bsx.st.busy = đang hoán đổi
 bsx.st.off = đã dừng
 bsx.wal.stopped = BasicSwap đã dừng: ví hoán đổi và hoán đổi không dùng được cho tới khi bạn khởi động nó.
+limit.escrow = Giới hạn mạng chính hiện tại: tối đa {0} BCN mỗi giao dịch và {1} giao dịch trong 24 giờ.
+limit.count = Hoán đổi cũng được tính vào {0} giao dịch trong 24 giờ.

@@ -2,6 +2,16 @@
 
 ## Unreleased (next build)
 
+- The main-network limits are said where an amount is chosen: the Create offer summary (escrow: 50 000 BCN per trade,
+  50 trades in 24 hours; swaps: 20 000 BCN, 20 swaps, also counted in the 50) and the confirmation when taking an
+  offer; the full text on hover over the title-bar warning (the redesign had hidden the banner that carried them).
+- `limits_test.ps1` also checks taking an offer (`--engine take-test`: an offer made up locally, the real Take):
+  escrow 50 000 BCN / 50 trades, swaps 20 000 BCN / 20 swaps, in both builds. ALL OK; the arbitrator's check
+  (`cli/limits_test.py`) ALL OK.
+- basicswap-bcn: a network failure on a node or walletd call (DNS "getaddrinfo failed", a refused or dropped
+  connection, HTTP 5xx) is a TemporaryError ("no connection to daemon"). Before, the first failed call put every swap
+  in progress into "Error" (03.12.2026: the internet was down for some hours at night; both sides' swaps stopped and
+  needed a manual edit). Checked on 166: DNS failure and refused connection both come back as TemporaryError.
 - Interface redesign from the design handoff (03.12.2026), 8 languages:
   - Every page: the connected wallet in the menu (state dot, name, short address, sync bar; "Connect" when it does not
     answer; details on click), the experimental-network warning short in the title bar, a counter of active trades on
