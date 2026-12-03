@@ -30,6 +30,10 @@
     it); addresses in one column in the accounts table; no network badge on *Offers* (said once in the menu); the
     publish button is off with the reason while no wallet answers (escrow); one price warning instead of two when the
     price is more than 10 times off; the keep-open warning small and left-aligned.
+- *Wallet → swap wallets*: "Open BasicSwap" and "Stop" as buttons side by side (Stop only for the BasicSwap of this
+  archive while it answers). Stop is refused while a swap runs or a swap offer is open (a stopped BasicSwap cannot
+  finish a swap; after the refund time the other side could take the coins); otherwise it asks once and stops
+  BasicSwap cleanly through its own shutdown link. The coins stay in the swap wallets; "Start BasicSwap" brings it back.
 - Offers load on their own thread right after the start, no longer after the whole trade sync: on some computers the
   list stayed empty for about two minutes.
 - While the first offers load, the table says so in the middle, with a moving bar and a hint about slow relays

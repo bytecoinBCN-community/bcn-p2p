@@ -308,6 +308,17 @@ namespace BcnP2P
             modalCard.Child = sp; overlay.Visibility = Visibility.Visible;
         }
 
+        // "Stop BasicSwap": refused while a swap runs or a swap offer is open (a stopped BasicSwap cannot finish a swap,
+        // and after the refund time the other side could take the coins); otherwise asked once, then a clean stop
+        void StopBsx()
+        {
+            var tr = Trades();
+            int run = tr.Count(SwapRunning), open = tr.Count(t => Json.S(t, "proto") == "swap" && Json.S(t, "state") == "SWAP_OFFER");
+            if (run > 0 || open > 0) { Inform(L.T("bsx.stop.t"), L.F("bsx.stop.no", run, open)); return; }
+            Confirm(L.T("bsx.stop.t"), L.T("bsx.stop.q"), () => Bg(L.T("bsx.stopping"), () => { if (!BsxLocal.Stop()) throw new Exception(L.T("bsx.stop.slow")); },
+                () => { bsxBal = null; bsxBalAt = DateTime.UtcNow; walSig = null; FillWallet(); Toast(L.T("bsx.stopped"), 8); }, true));
+        }
+
         List<Dictionary<string, object>> Trades() { try { return E.Trades(); } catch { return new List<Dictionary<string, object>>(); } }
 
         void FillWallet()
@@ -366,8 +377,11 @@ namespace BcnP2P
             if (BsxLocal.Available || Protocols.SwapEnabled)
             {
                 var gh = new DockPanel();
-                var openB = U.ActionLink(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl), 12);
-                DockPanel.SetDock(openB, Dock.Right); gh.Children.Add(openB);
+                // "Open BasicSwap" and, for the BasicSwap of this archive while it answers, "Stop" beside it
+                var btns = U.H(0, RowBtn(L.T("bsx.open"), () => U.OpenUrl(string.IsNullOrEmpty(S.BasicSwapUrl) ? BsxLocal.Url : S.BasicSwapUrl)));
+                if (BsxLocal.InUse(S) && bsxBal != null) btns.Children.Add(RowBtn(L.T("bsx.stop"), StopBsx));
+                btns.VerticalAlignment = VerticalAlignment.Center; btns.Margin = new Thickness(10, 0, 0, 0);
+                DockPanel.SetDock(btns, Dock.Right); gh.Children.Add(btns);
                 var gt = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 }; gt.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 var bold = new System.Windows.Documents.Run(L.T("bsx.wal.t") + "  ") { FontWeight = FontWeights.SemiBold }; bold.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Text");
                 gt.Inlines.Add(bold); gt.Inlines.Add(new System.Windows.Documents.Run(L.T("wa.swaps.hint")));

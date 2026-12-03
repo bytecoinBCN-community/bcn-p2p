@@ -52,5 +52,22 @@ namespace BcnP2P
             while (DateTime.UtcNow < until) { if (Running()) return true; System.Threading.Thread.Sleep(2000); }
             return Running();
         }
+
+        // a clean stop through BasicSwap's own shutdown link (its page carries a one-time token): BasicSwap then stops
+        // its walletd and particld itself. Waits up to 3 minutes for the web port to close. True when it is stopped.
+        public static bool Stop()
+        {
+            if (!Running()) return true;
+            using (var wc = new System.Net.WebClient())
+            {
+                var page = wc.DownloadString(Url + "/");
+                var m = System.Text.RegularExpressions.Regex.Match(page, "/shutdown/([0-9a-f]{16})");
+                if (!m.Success) throw new Exception("BasicSwap: no shutdown link on its page");
+                try { wc.DownloadString(Url + "/shutdown/" + m.Groups[1].Value); } catch (System.Net.WebException) { }   // it may close the connection while stopping
+            }
+            var until = DateTime.UtcNow.AddMinutes(3);
+            while (DateTime.UtcNow < until) { if (!Running()) return true; System.Threading.Thread.Sleep(2000); }
+            return !Running();
+        }
     }
 }
