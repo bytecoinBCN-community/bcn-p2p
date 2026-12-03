@@ -660,3 +660,4 @@ set.st.relays = relays answer ({0} in the list)
 set.st.node = node answers · block {0}
 set.st.wallet = connected · available {0} BCN
 set.st.nowallet = does not answer
+create.nowallet = The wallet does not answer: an escrow offer cannot be published. Start BCN Wallet or check walletd in Settings.

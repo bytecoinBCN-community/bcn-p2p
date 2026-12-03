@@ -660,3 +660,4 @@ set.st.relays = 中继有响应（列表中 {0} 个）
 set.st.node = 节点有响应 · 区块 {0}
 set.st.wallet = 已连接 · 可用 {0} BCN
 set.st.nowallet = 无响应
+create.nowallet = 钱包无响应：无法发布托管广告。请启动 BCN Wallet 或在设置中检查 walletd。

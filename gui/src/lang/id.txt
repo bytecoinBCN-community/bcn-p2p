@@ -660,3 +660,4 @@ set.st.relays = relay menjawab ({0} di daftar)
 set.st.node = node menjawab · blok {0}
 set.st.wallet = terhubung · tersedia {0} BCN
 set.st.nowallet = tidak menjawab
+create.nowallet = Dompet tidak menjawab: penawaran escrow tidak bisa diterbitkan. Jalankan BCN Wallet atau periksa walletd di Pengaturan.

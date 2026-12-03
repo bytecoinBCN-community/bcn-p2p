@@ -660,3 +660,4 @@ set.st.relays = los relés responden ({0} en la lista)
 set.st.node = el nodo responde · bloque {0}
 set.st.wallet = conectado · disponible {0} BCN
 set.st.nowallet = no responde
+create.nowallet = El monedero no responde: no se puede publicar una oferta con depósito. Inicie BCN Wallet o revise walletd en Ajustes.

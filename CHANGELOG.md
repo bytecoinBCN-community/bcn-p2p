@@ -26,6 +26,10 @@
   - *Settings*: four cards in two columns (Appearance with a language list, Arbiters and Wallet and files with
     "Browse…", Network); a dot and a word beside relays, node and walletd.
   - A drop-down list style in the app's colours (light and dark).
+  - Review fixes: a gap between the available sum and "BCN"; no balance on the Wallet menu item (the wallet card shows
+    it); addresses in one column in the accounts table; no network badge on *Offers* (said once in the menu); the
+    publish button is off with the reason while no wallet answers (escrow); one price warning instead of two when the
+    price is more than 10 times off; the keep-open warning small and left-aligned.
 - Offers load on their own thread right after the start, no longer after the whole trade sync: on some computers the
   list stayed empty for about two minutes.
 - While the first offers load, the table says so in the middle, with a moving bar and a hint about slow relays

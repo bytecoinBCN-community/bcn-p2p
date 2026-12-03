@@ -24,7 +24,7 @@ namespace BcnP2P
         readonly Engine E;
         Border rootBorder; Button maxBtn; Grid overlay; Border modalCard; Border toast; TextBlock toastText;
         RadioButton[] navs; FrameworkElement[] pages; int currentPage;
-        TextBlock navNet, navNet2, navWalletBal, tradesBadgeText, clockText; Border tradesBadge, netBanner, clockBanner; Ellipse navDot;
+        TextBlock navNet, navNet2, tradesBadgeText, clockText; Border tradesBadge, netBanner, clockBanner; Ellipse navDot;
         // offers page
         string coinFilter = "all";
         // offers shown: what the user can do (buy BCN = others' sell offers, sell BCN = others' buy offers) and how (escrow, swap)
@@ -417,12 +417,6 @@ namespace BcnP2P
                     DockPanel.SetDock(tradesBadge, Dock.Right);
                     content.Children.Add(tradesBadge);
                 }
-                if (i == 5)
-                {
-                    // the wallet's balance next to its menu item
-                    navWalletBal = U.T("", 11, "Muted"); navWalletBal.VerticalAlignment = VerticalAlignment.Center; navWalletBal.Margin = new Thickness(6, 0, 0, 0);
-                    DockPanel.SetDock(navWalletBal, Dock.Right); content.Children.Add(navWalletBal);
-                }
                 content.Children.Add(left);
                 var r = new RadioButton { Style = U.St("NavItem"), GroupName = "nav", Content = content, IsChecked = i == 0, HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 AutomationProperties.SetName(r, labels[i]);
@@ -471,14 +465,11 @@ namespace BcnP2P
         {
             LoadOfferFilters();
             var head = new DockPanel();
-            var badge = U.Badge(S.Net == "main" ? L.T("net.main") : L.T("net.test")); DockPanel.SetDock(badge, Dock.Right);
-            // each network has its own colour: green = real money, orange = test coins
-            ((TextBlock)badge.Child).SetResourceReference(TextBlock.ForegroundProperty, S.Net == "main" ? "Good" : "Warn"); ((TextBlock)badge.Child).FontWeight = FontWeights.SemiBold;
-            badge.SetResourceReference(Border.BackgroundProperty, S.Net == "main" ? "GoodBg" : "WarnBg");
+            // the network is said once, at the bottom of the menu (a badge here repeated it)
             // "Create an offer" here too (it stays in the menu as well)
             var mk = U.Btn(L.T("nav.create"), "Primary", (a, b) => navs[2].IsChecked = true, U.IcPlus);
-            mk.Height = 36; mk.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(mk, Dock.Right);
-            head.Children.Add(badge); head.Children.Add(mk); head.Children.Add(U.H1(L.T("nav.offers")));
+            mk.Height = 36; DockPanel.SetDock(mk, Dock.Right);
+            head.Children.Add(mk); head.Children.Add(U.H1(L.T("nav.offers")));
             var headStack = new StackPanel();
             headStack.Children.Add(head);
             // one row: direction, mode, coin
@@ -1276,7 +1267,11 @@ namespace BcnP2P
             xaddr.HorizontalAlignment = HorizontalAlignment.Left; xaddr.FontFamily = U.Mono; xaddr.MaxLength = 512;
             var noteT = U.T(L.T("create.note"), 12, "Muted"); noteT.TextWrapping = TextWrapping.Wrap;
             // under the centred publish button: what the user must not do until the trade ends
-            var keepT = Wrap(U.T("", 14, "Warn", true)); keepT.TextAlignment = TextAlignment.Center; keepT.MaxWidth = 620; keepT.HorizontalAlignment = HorizontalAlignment.Center;
+            // under the publish button: what the user must not do until the trade ends (small, left, with its sign)
+            var keepT = Wrap(U.T("", 12, "Warn")); keepT.HorizontalAlignment = HorizontalAlignment.Left;
+            // why the button is off: no wallet answers (an escrow offer needs it for the deposit and the payout)
+            var pubWhy = Wrap(U.T("", 12, "Bad")); pubWhy.Visibility = Visibility.Collapsed;
+            Button publish = null;
             RadioButton[] sb, cb = null;
             Action followMarket = null;
             var totalLbl = Wrap(U.T("", 12, "Muted"));
@@ -1367,8 +1362,9 @@ namespace BcnP2P
                     if (dev != null)
                     {
                         mkLine.Text += " " + L.F("create.dev", DevText(dev.Value));
-                        if (Math.Abs(dev.Value) >= Market.WarnPct) { mkLine.Text += " " + L.T(side == "sell" && dev.Value < 0 ? "create.devwarn.cheap" : side == "buy" && dev.Value > 0 ? "create.devwarn.dear" : "create.devwarn"); ColorLevel(mkLine, Market.Level(dev)); }
-                        if (FarOff(dev)) mkLine.Text += "\n⚠ " + L.F("create.far", FarFactor);
+                        // more than 10 times off: one warning (the far one), not two that say the same
+                        if (FarOff(dev)) { mkLine.Text = "⚠ " + mkLine.Text.Trim() + " " + L.F("create.far", FarFactor); ColorLevel(mkLine, Market.Level(dev)); }
+                        else if (Math.Abs(dev.Value) >= Market.WarnPct) { mkLine.Text += " " + L.T(side == "sell" && dev.Value < 0 ? "create.devwarn.cheap" : side == "buy" && dev.Value > 0 ? "create.devwarn.dear" : "create.devwarn"); ColorLevel(mkLine, Market.Level(dev)); }
                     }
                     if (market.Stale) { mkLine.Text += "\n⚠ " + L.F("mk.stale", Ago(market.SourceTime)); mkLine.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); }
                     mkLine.Text = mkLine.Text.Trim();
@@ -1389,6 +1385,10 @@ namespace BcnP2P
                 string from = proto == "swap" ? L.T("sum.from.bsx") : sell ? L.F("sum.from.w", WalletName(), wi != null && wi.Ok ? ShortAddr(wi.Address) : "—") : null;
                 if (from != null) { var ft = Wrap(U.T(L.T("sum.from") + " " + from, 12, "Text")); ft.Margin = new Thickness(0, 12, 0, 0); sumRows.Children.Add(ft); }
                 if (proto == "swap" && S.Net == "main") { var lt = Wrap(U.T("⚠ " + SwapLimitText(), 12, "Warn")); lt.Margin = new Thickness(0, 8, 0, 0); sumRows.Children.Add(lt); }
+                // no wallet answering: an escrow offer cannot be published (a swap pays through BasicSwap)
+                bool noWallet = proto == "escrow" && wi != null && !wi.Ok;   // not while the first answer is awaited
+                if (publish != null) publish.IsEnabled = !noWallet;
+                pubWhy.Text = noWallet ? L.T("create.nowallet") : ""; pubWhy.Visibility = noWallet ? Visibility.Visible : Visibility.Collapsed;
             };
             var sideSeg = U.Segmented("cside", new[] { L.T("create.sell"), L.T("create.buy") }, new[] { "sell", "buy" }, side, v => { side = v; upd(); }, out sb);
             // two rows: the long names (USDT-TRC20) fit beside the summary card
@@ -1434,7 +1434,7 @@ namespace BcnP2P
             total.TextChanged += (a, b) => { if (!filling) { follow = false; say(""); } upd(); };
             var totalRow = U.H(8, total, mkBtn("−5%", 0.95m), fillBtn, mkBtn("+5%", 1.05m)); totalRow.HorizontalAlignment = HorizontalAlignment.Left;
             var totalBox = U.V(5, totalLbl, totalRow, fillNote);
-            var publish = U.Btn(L.T("create.publish"), "Primary", (a, b) =>
+            publish = U.Btn(L.T("create.publish"), "Primary", (a, b) =>
             {
                 bool amb1, amb2;
                 var amN = Amounts.Typed(amount.Text, "BCN", out amb1); var ttN = Amounts.Typed(total.Text, coin, out amb2);
@@ -1470,8 +1470,7 @@ namespace BcnP2P
                        }, true));
             });
             publish.HorizontalAlignment = HorizontalAlignment.Stretch; publish.Height = 46; publish.FontSize = 15;
-            keepT.FontSize = 13; keepT.MaxWidth = double.PositiveInfinity;
-            var publishBox = U.V(12, publish, keepT); publishBox.HorizontalAlignment = HorizontalAlignment.Stretch; publishBox.Margin = new Thickness(0, 16, 0, 0);
+            var publishBox = U.V(10, publish, pubWhy, keepT); publishBox.HorizontalAlignment = HorizontalAlignment.Stretch; publishBox.Margin = new Thickness(0, 16, 0, 0);
             // the amount with its unit, so it is never read as the other coin
             var unit = U.T("BCN", 14, "Muted", true); unit.VerticalAlignment = VerticalAlignment.Center;
             var amountRow = U.H(10, amount, unit); amountRow.HorizontalAlignment = HorizontalAlignment.Left;
@@ -1695,7 +1694,6 @@ namespace BcnP2P
             tradesBadge.SetResourceReference(Border.BackgroundProperty, mine > 0 ? "Accent" : "Line");
             if (mine > 0) tradesBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28)); else tradesBadgeText.SetResourceReference(TextBlock.ForegroundProperty, "Text");
             tradesBadge.ToolTip = L.F("needs.badge", mine, active);
-            if (navWalletBal != null) navWalletBal.Text = wi != null && wi.Ok ? Fmt(Math.Floor((decimal)wi.Spendable / Engine.Atomic).ToString("0", CultureInfo.InvariantCulture)) + " BCN" : "";
             if (navNet2 != null) navNet2.Text = (S.Net == "main" ? L.T("net.main") : L.T("net.test")) + (wi != null && wi.NodeHeight > 0 ? " · " + L.F("nav.block", wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "");
             // the long banner only for the test network (its coins are worthless); the main network is said in the title bar
             if (netBanner != null) netBanner.Visibility = S.Net == "main" || Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible;

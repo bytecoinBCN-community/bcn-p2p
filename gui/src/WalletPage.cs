@@ -190,7 +190,7 @@ namespace BcnP2P
         static Border TRow(double[] widths, UIElement[] cells, bool header = false, string bg = null)
         {
             var gr = new Grid();
-            for (int i = 0; i < widths.Length; i++) gr.ColumnDefinitions.Add(new ColumnDefinition { Width = widths[i] < 0 ? GridLength.Auto : new GridLength(widths[i], GridUnitType.Star) });
+            for (int i = 0; i < widths.Length; i++) gr.ColumnDefinitions.Add(new ColumnDefinition { Width = widths[i] < 0 ? GridLength.Auto : widths[i] >= 20 ? new GridLength(widths[i]) : new GridLength(widths[i], GridUnitType.Star) });   // >= 20: pixels
             for (int i = 0; i < cells.Length; i++) { if (cells[i] == null) continue; Grid.SetColumn(cells[i], i); if (cells[i] is FrameworkElement) ((FrameworkElement)cells[i]).VerticalAlignment = VerticalAlignment.Center; gr.Children.Add(cells[i]); }
             var b = new Border { Child = gr, Padding = new Thickness(18, header ? 10 : 11, 18, header ? 10 : 11), BorderThickness = new Thickness(0, 0, 0, 1) };
             b.SetResourceReference(Border.BorderBrushProperty, "Line");
@@ -256,7 +256,8 @@ namespace BcnP2P
             if (Protocols.SwapEnabled && (DateTime.UtcNow - bsxBalAt).TotalSeconds > 30) LoadBsxBal(() => { if (currentPage == 5) FillWallet(); });
         }
 
-        static readonly double[] AccCols = { 1.4, 1.7, 1.3, -1 };
+        // the actions column has one width in every row: with "auto" each row's buttons moved the address column
+        static readonly double[] AccCols = { 1.4, 1.7, 1.3, 250 };
         static FrameworkElement Small(string text, string brush = "Muted") { var t = U.T(text, 11, brush); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return t; }
         Button RowBtn(string text, Action click, bool enabled = true)
         {
@@ -335,7 +336,7 @@ namespace BcnP2P
             }
             else
             {
-                var avail = U.H(6, U.T(BcnT(wi.Spendable), 24, "Text", true), U.T("BCN", 13, "Muted", true)); ((TextBlock)avail.Children[1]).VerticalAlignment = VerticalAlignment.Bottom; ((TextBlock)avail.Children[1]).Margin = new Thickness(0, 0, 0, 4);
+                var avail = U.H(6, U.T(BcnT(wi.Spendable), 24, "Text", true), U.T("BCN", 13, "Muted", true)); ((TextBlock)avail.Children[1]).VerticalAlignment = VerticalAlignment.Bottom; ((TextBlock)avail.Children[1]).Margin = new Thickness(6, 0, 0, 4);   // the gap before the unit (it was overwritten)
                 var usd = UsdtOf(wi.Spendable);
                 var pend = U.T(BcnT(wi.Pending) + " BCN", 17, wi.Pending > 0 ? "Warn" : "Text", true);
                 var esc = U.T(BcnT(wi.Escrow) + " BCN", 17, "Text", true);

@@ -660,3 +660,4 @@ set.st.relays = relay trả lời ({0} trong danh sách)
 set.st.node = nút trả lời · khối {0}
 set.st.wallet = đã kết nối · khả dụng {0} BCN
 set.st.nowallet = không trả lời
+create.nowallet = Ví không trả lời: không thể đăng lệnh ký quỹ. Hãy mở BCN Wallet hoặc kiểm tra walletd trong Cài đặt.

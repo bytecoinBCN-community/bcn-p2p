@@ -660,3 +660,4 @@ set.st.relays = os relays respondem ({0} na lista)
 set.st.node = o nó responde · bloco {0}
 set.st.wallet = conectada · disponível {0} BCN
 set.st.nowallet = não responde
+create.nowallet = A carteira não responde: não é possível publicar uma oferta com depósito. Abra o BCN Wallet ou verifique o walletd nas Configurações.

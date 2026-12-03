@@ -660,3 +660,4 @@ set.st.relays = röleler yanıt veriyor (listede {0})
 set.st.node = düğüm yanıt veriyor · blok {0}
 set.st.wallet = bağlı · kullanılabilir {0} BCN
 set.st.nowallet = yanıt vermiyor
+create.nowallet = Cüzdan yanıt vermiyor: emanetli ilan yayımlanamaz. BCN Wallet'ı başlatın veya Ayarlar'da walletd'yi kontrol edin.
