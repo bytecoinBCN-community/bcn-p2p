@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (next build)
+## 0.1.1 — 03.12.2026 (pre-release)
 
 - The main-network limits are said where an amount is chosen: the Create offer summary (escrow: 50 000 BCN per trade,
   50 trades in 24 hours; swaps: 20 000 BCN, 20 swaps, also counted in the 50) and the confirmation when taking an
