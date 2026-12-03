@@ -83,12 +83,13 @@ namespace BcnP2P
             if (usd != null && usd > 0) { var u = U.T("≈ " + Market.Price(usd) + " USDT", 11, "Muted"); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(6, 0, 0, 3); balRow.Children.Add(u); }
             navCard.Children.Add(balRow);
             if (WalletSyncing()) navCard.Children.Add(U.T(L.T("wd2.partial"), 11, "Muted"));
-            if (wi.Pending > 0) U.Add(navCard, Wrap(U.T(PendingText(), 11, "Warn")), 4);
-            if (wi.Escrow > 0) U.Add(navCard, Wrap(U.T(L.F("wal.escrow", BcnT(wi.Escrow), wi.EscrowCount), 11, "Muted")), 4);
-            if (wi.Claimable > 0) U.Add(navCard, Wrap(U.T(L.F("wal.claimable", BcnT(wi.Claimable)), 11, "Good")), 4);
+            // at most one short state line (the rest is on the Wallet page and in the details on click), by importance:
+            // a stalled node, no node, BCN to take back, BCN still confirming
             if (wi.StalledMin > 0) U.Add(navCard, Wrap(U.T("⚠ " + L.F("wal.stalled", wi.StalledMin, wi.Height, wi.NodeHeight), 11, "Bad", true)), 4);
             // node height 0 = the node did not answer (no internet): "Syncing 3674031 / 0" said nothing
             else if (!wi.Synced && wi.NodeHeight <= 0) U.Add(navCard, Wrap(U.T("⚠ " + L.T("wal.nonode"), 11, "Warn")), 4);
+            else if (wi.Claimable > 0) U.Add(navCard, Wrap(U.T(L.F("wal.claimable", BcnT(wi.Claimable)), 11, "Good")), 4);
+            else if (wi.Pending > 0) U.Add(navCard, Wrap(U.T(L.F("wd2.pending.short", BcnT(wi.Pending)), 11, "Warn")), 4);
         }
 
         static Border TagSmall(string text, string brush)
@@ -123,7 +124,9 @@ namespace BcnP2P
             grid.Children.Add(Line2(L.T("wd2.net"), S.Net == "main" ? L.T("net.main") : L.T("net.test"), "Text"));
             if (ok) grid.Children.Add(Line2(L.T("wd2.block"), wi.NodeHeight > 0 ? wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ") + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "—", "Text"));
             if (ok) grid.Children.Add(Line2(L.T("wd2.avail"), BcnT(wi.Spendable) + " BCN", "Text"));
-            if (ok) grid.Children.Add(Line2(L.T("wd2.escrow"), BcnT(wi.Escrow) + " BCN", "Text"));
+            if (ok && wi.Pending > 0) grid.Children.Add(Line2(L.T("wal.pending"), BcnT(wi.Pending) + " BCN", "Warn"));
+            if (ok) grid.Children.Add(Line2(L.T("wd2.escrow"), BcnT(wi.Escrow) + " BCN" + (wi.EscrowCount > 0 ? " · " + L.F("wa.trades", wi.EscrowCount) : ""), "Text"));
+            if (ok && wi.Claimable > 0) grid.Children.Add(Line2(L.T("wd2.claim"), BcnT(wi.Claimable) + " BCN", "Good"));
             if (!ok) U.Add(grid, Wrap(U.T(WalletProblem(), 12, "Bad")), 4);
             sp.Children.Add(grid);
             var open = U.Btn(L.T("wd2.open"), "Primary", (a, b) => { CloseModal(); navs[5].IsChecked = true; });
@@ -199,6 +202,7 @@ namespace BcnP2P
         }
 
         static TextBlock Mono(string text, double size = 12, string brush = "Muted") { var t = U.T(text, size, brush); t.FontFamily = U.Mono; return t; }
+        static FrameworkElement LeftAl(FrameworkElement e) { e.HorizontalAlignment = HorizontalAlignment.Left; return e; }
         static TextBlock Right(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Right; t.TextAlignment = TextAlignment.Right; return t; }
 
         // an address cut short with a copy button
@@ -373,7 +377,8 @@ namespace BcnP2P
                 U.H(0, U.T("BCN", 14, "Text", true), Small(L.T("wa.main"))),
                 ok ? AddrCell(wi.Address) : (UIElement)U.T(WalletName(), 12, "Muted"),
                 Right(U.T(ok ? BcnT(wi.Spendable) + " BCN" : "—", 14, "Text", true)),
-                ok ? (UIElement)RowBtn(L.T("wa.qr"), () => ShowReceive("BCN", wi.Address, L.T("wa.main"))) : RowBtn(L.T("wd2.connect"), () => navs[4].IsChecked = true) }));
+                // content width, at the start of the actions column like "Top up" / "Withdraw" below
+                LeftAl(ok ? RowBtn(L.T("wa.qr"), () => ShowReceive("BCN", wi.Address, L.T("wa.main"))) : RowBtn(L.T("wd2.connect"), () => navs[4].IsChecked = true)) }));
             if (BsxLocal.Available || Protocols.SwapEnabled)
             {
                 var gh = new DockPanel();

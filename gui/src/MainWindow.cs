@@ -1527,7 +1527,7 @@ namespace BcnP2P
             var av = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(26), Child = new TextBlock { Text = npub.Substring(0, 2).ToUpperInvariant(), FontSize = 18, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             av.SetResourceReference(Border.BackgroundProperty, "NavActive");
             var nameRow = U.H(10, U.T(string.IsNullOrEmpty(S.Name) ? npub.Substring(0, 6) + "…" : S.Name, 18, "Text", true));
-            if (done < 3) nameRow.Children.Add(Pill(L.T("prof.new"), "Warn"));
+            if (done < 3) { var np = Pill(L.T("prof.new"), "Warn"); np.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(np); }   // added after U.H: its spacing is not applied
             var who = U.V(4, nameRow, U.T(L.T("prof.seen"), 12, "Muted"), Mono(ShortAddr(npub, 12, 8), 12));
             who.VerticalAlignment = VerticalAlignment.Center; who.Margin = new Thickness(14, 0, 0, 0);
             var toOffers = U.Btn(L.T("prof.tooffers"), "Secondary", (a, b) => navs[0].IsChecked = true); toOffers.VerticalAlignment = VerticalAlignment.Center;

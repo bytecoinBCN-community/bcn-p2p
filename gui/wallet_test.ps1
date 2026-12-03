@@ -31,8 +31,8 @@ try {
     Open "5" ""
     $t0 = Get-Date; while (-not (Has "^1 999\.99842$") -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep 1 }; Write-Host "     shown after 16+$([int]((Get-Date) - $t0).TotalSeconds) s, window $([int]$script:root.Current.BoundingRectangle.Width)x$([int]$script:root.Current.BoundingRectangle.Height)"; if (-not (Has "^1 999\.99842$")) { Names | Select-Object -Unique | ForEach-Object { Write-Host "       $_" } }
     Check (Has "^1 999\.99842 BCN$") "available: 1 999.99842 BCN"
-    Check (Has "Підтверджується: 3 000 BCN\. Дозріє за 3 бл\. \(≈ 6 хв\)") "pending 3 000, ready in 3 blocks (height 168, top 170, depth 6)"
-    Check (Has "В ескроу: 1 000 BCN \(угод: 1\)") "escrow counts only LOCKED (READY, RELEASED do not)"
+    Check ((Has "^3 000 BCN$") -and (Has "^Дозріє за 3 бл\. \(≈ 6 хв\)\.$")) "pending 3 000, ready in 3 blocks (height 168, top 170, depth 6)"
+    Check ((Has "^1 000 BCN$") -and (Has "^угод: 1 · Можна забрати: 700 BCN$")) "escrow counts only LOCKED (READY, RELEASED do not)"
     Check (Has "Можна забрати: 700 BCN") "claimable 700"
     Check ((Has "^Доступно$") -and (Has "^1 999\.99842$") -and (Has "^В ескроу$")) "balance strip: available, in escrow (Wallet A: no total)"
     Check ((Names) -contains "Внесок в ескроу #cdcdcd") "history: deposit linked to its trade"
