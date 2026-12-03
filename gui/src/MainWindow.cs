@@ -1495,7 +1495,16 @@ namespace BcnP2P
             var theme = U.Segmented("theme", new[] { L.T("set.system"), L.T("set.dark"), L.T("set.light") }, new[] { "system", "dark", "light" }, S.Theme, v => { S.Theme = v; S.Save(); Theme.Apply(v); }, out tb);
             // 9 choices (system + 8 languages) in 3 columns, as in BCN Wallet
             var lang = U.Segmented("lang", new[] { L.T("set.system") }.Concat(L.Names).ToArray(), new[] { "system" }.Concat(L.Codes).ToArray(), S.Language, v =>
-            { if (v != S.Language) Dispatcher.BeginInvoke(new Action(() => { S.Language = v; S.Save(); L.Set(v); SetLangAttr(); Content = BuildRoot(); Refresh(); })); }, out lb, 3);
+            {
+                // the window is rebuilt in the new language and stays on this page: the new navigation starts on
+                // "Offers" while currentPage still said Settings, so the offers table and the market stayed empty
+                if (v != S.Language) Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var pg = currentPage;
+                    S.Language = v; S.Save(); L.Set(v); SetLangAttr(); Content = BuildRoot();
+                    if (navs[pg].IsChecked == true) ShowPage(pg); else navs[pg].IsChecked = true;
+                }));
+            }, out lb, 3);
             var net = U.Segmented("net", new[] { L.T("net.test"), L.T("net.main") }, new[] { "test", "main" }, S.Net, v => { S.Net = v; S.Save(); lastOffers = DateTime.MinValue; Toast(v == "main" ? L.T("set.mainwarn") : L.T("set.saved"), 8); }, out nb);
             theme.Width = 360; lang.Width = 420; net.Width = 340;   // "основна мережа" fits
             foreach (var c in new FrameworkElement[] { theme, lang, net }) c.HorizontalAlignment = HorizontalAlignment.Left;   // under the label, not centred
