@@ -9,7 +9,8 @@ using System.Windows.Media.Imaging;
 
 static class MakeIcon
 {
-    const string B = "F0 M34 25H59C69 25 74 31 74 38C74 43 71.5 46.5 67.5 48.5C73.5 50.5 77 55.5 77 62C77 71 70.5 76 60.5 76H34ZM44.5 34V44H57C60.5 44 62.5 42 62.5 39C62.5 36 60.5 34 57 34ZM44.5 54.5V67H59C63 67 65.5 64.5 65.5 60.75C65.5 57 63 54.5 59 54.5Z";
+    // Letter B with the bar on the left, 1024x1024 view box (design-handoff/web-wallet/logo/logo-coin.svg; same as Ui.LogoB).
+    const string B = "F0 M330 245H612C668 250 716 280 742 330C752 350 756 365 756 385C756 430 728 472 676 494C730 515 770 565 770 622C770 705 705 765 620 772H330V622H438V686H592C630 686 655 660 655 620C655 580 630 553 592 553H190V467H330ZM438 332H578C615 332 641 360 641 398C641 438 612 467 572 467H438Z";
 
     static byte[] Render(int size)
     {
@@ -22,8 +23,11 @@ static class MakeIcon
             dc.PushTransform(new ScaleTransform(k, k));
             dc.DrawEllipse(coral, null, new Point(50, 50), 48, 48);
             if (size >= 32) dc.DrawEllipse(null, new Pen(navy, 3.5), new Point(50, 50), 40.5, 40.5);
-            dc.DrawGeometry(navy, null, Geometry.Parse(B));
-            dc.DrawRectangle(navy, null, new Rect(20, 46.5, 20, 7.5));
+            // the B is drawn in its own 1024 box; on 16-24 px a thicker outline keeps the counters and the bar readable
+            dc.PushTransform(new ScaleTransform(100.0 / 1024, 100.0 / 1024));
+            double outline = size <= 16 ? 40 : size <= 24 ? 26 : 10;
+            dc.DrawGeometry(navy, new Pen(navy, outline) { LineJoin = PenLineJoin.Round }, Geometry.Parse(B));
+            dc.Pop();
             if (size >= 24)
             {
                 // role badge from the style guide: navy disc, coral ring, light lock

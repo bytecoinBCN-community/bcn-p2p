@@ -112,6 +112,65 @@ class WalletdPool:
         self._mx = threading.RLock()
         os.makedirs(self._dir, exist_ok=True)
         _pools.append(self)
+        # Watchdog. walletd 3.5.1 with --bytecoind-remote-address does not come back after a long network outage:
+        # its get_status keeps "lower_level_error": "CONNECTION_FAILED" and the old top block for good, while the
+        # node answers again (03.12 and 04.12.2026, PC and VM, internet down 5 hours at night). Wallet calls then
+        # time out (create_transaction), the swaps' BCN side stops and the UI page hangs on them. A walletd that is
+        # behind the node and has not moved for STALL_SECONDS while the node answers is stopped; the next call
+        # starts it again (url() has the password then). Nothing is done while the node itself does not answer.
+        self._node_url = node if "://" in node else "http://" + node
+        self._seen = {}  # name -> (top_block_height, monotonic time it was first seen there)
+        self.stall_seconds = int(os.environ.get("BCN_WALLETD_STALL_SECONDS", "600"))
+        self.watch_interval = int(os.environ.get("BCN_WALLETD_WATCH_SECONDS", "60"))
+        self.restarts = 0
+        if self.stall_seconds > 0:
+            threading.Thread(target=self._watch, name="bcn-walletd-watchdog", daemon=True).start()
+
+    def _watch(self):
+        while True:
+            time.sleep(self.watch_interval)
+            try:
+                self.check_stalled()
+            except Exception as e:
+                try:
+                    self._log.debug(f"BCN walletd watchdog: {e}")
+                except Exception:
+                    pass
+
+    def check_stalled(self, now: float = None) -> list:
+        """One watchdog pass; returns the names of the walletd processes it stopped."""
+        now = time.monotonic() if now is None else now
+        try:
+            node_top = json_rpc(self._node_url, "get_status", timeout=20)["top_block_height"]
+        except Exception:
+            # The network or the node is down: a walletd cannot catch up now, count from when it can
+            self._seen = {k: (h, now) for k, (h, _) in self._seen.items()}
+            return []
+        with self._mx:
+            running = {k: v[1] for k, v in self._procs.items() if v[0].poll() is None}
+        stopped = []
+        for name, url in running.items():
+            try:
+                st = json_rpc(url, "get_status", timeout=20)
+                top, err = st["top_block_height"], st.get("lower_level_error") or ""
+            except Exception as e:
+                top, err = None, str(e)
+            prev = self._seen.get(name)
+            if top is not None and top + 2 >= node_top:
+                self._seen[name] = (top, now)  # in step with the node
+                continue
+            if prev is None or (top is not None and top != prev[0]):
+                self._seen[name] = (top if top is not None else (prev[0] if prev else None), now)
+                continue
+            if now - prev[1] >= self.stall_seconds:
+                self._log.warning(
+                    f"BCN walletd {name[:12]} stuck at block {top} for {int(now - prev[1])} s while the node is"
+                    f" at {node_top} ({err or 'no error'}): restarting it")
+                self.stop(name)
+                self._seen.pop(name, None)
+                self.restarts += 1
+                stopped.append(name)
+        return stopped
 
     def _paths(self, name: str):
         wfile = os.path.join(self._dir, name + ".wallet")

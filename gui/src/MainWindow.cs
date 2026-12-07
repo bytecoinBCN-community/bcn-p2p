@@ -489,7 +489,9 @@ namespace BcnP2P
             var g = PageGrid(out content, headStack);
 
             var table = new DockPanel();
-            var hdr = RowGrid(U.T(L.T("offers.col.type"), 12, "Muted"), U.T(L.T("offers.col.maker"), 12, "Muted"), U.T(L.T("offers.col.price"), 12, "Muted"), U.T(L.T("offers.col.amount"), 12, "Muted"), U.T(L.T("offers.col.coin"), 12, "Muted"), null);
+            // a header wraps between words only: a narrow column never cuts a word in two (seen in Persian and Japanese)
+            Func<string, TextBlock> H = k => { var t = U.T(L.T(k), 12, "Muted"); t.TextWrapping = TextWrapping.WrapWithOverflow; return t; };
+            var hdr = RowGrid(H("offers.col.type"), H("offers.col.maker"), H("offers.col.price"), H("offers.col.amount"), H("offers.col.coin"), null);
             var hdrB = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 12, 16, 12), Child = hdr };
             hdrB.SetResourceReference(Border.BorderBrushProperty, "Line"); DockPanel.SetDock(hdrB, Dock.Top);
             table.Children.Add(hdrB);
@@ -881,7 +883,8 @@ namespace BcnP2P
                 var ys = md.Chart.Select(p => p[1]).Concat(md.Ref != null ? new[] { md.Ref.Value } : new double[0]).ToList();
                 double y0 = ys.Min(), y1 = ys.Max(); if (y1 - y0 < 1e-12) y1 = y0 + 1e-12;
                 Func<double, double> Y = v => h - (v - y0) / (y1 - y0) * h;
-                var cv = new Canvas { Width = w, Height = h, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+                // time runs left to right in every language: the chart does not mirror in ar/fa/ur
+                var cv = new Canvas { Width = w, Height = h, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, FlowDirection = FlowDirection.LeftToRight };
                 var pl = new System.Windows.Shapes.Polyline { StrokeThickness = 1.5, Stroke = new SolidColorBrush(Color.FromRgb(0x5B, 0x9C, 0xF6)) };
                 foreach (var p in md.Chart) pl.Points.Add(new Point((p[0] - x0) / (x1 - x0) * w, Y(p[1])));
                 cv.Children.Add(pl);
@@ -1580,6 +1583,8 @@ namespace BcnP2P
         void SetLangAttr()
         {
             try { Language = System.Windows.Markup.XmlLanguage.GetLanguage(L.Code == "zh" ? "zh-CN" : L.Code); } catch { }
+            // Arabic, Persian, Urdu: the whole window mirrors (menu on the right, text from the right)
+            FlowDirection = L.Rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         }
 
         FrameworkElement BuildSettings()

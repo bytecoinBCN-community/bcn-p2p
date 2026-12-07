@@ -12,9 +12,12 @@ namespace BcnP2P
     // A translation can be overridden or added without rebuilding: put <code>.txt into a "lang" folder next to the exe.
     public static class L
     {
-        // the same 8 languages as BCN Wallet and the site
-        public static readonly string[] Codes = { "uk", "en", "es", "pt", "tr", "id", "vi", "zh" };
-        public static readonly string[] Names = { "Українська", "English", "Español", "Português", "Türkçe", "Bahasa Indonesia", "Tiếng Việt", "中文" };
+        // the 8 languages of BCN Wallet and the site, then 12 more (07.12.2026); ar, fa and ur are written right to left
+        public static readonly string[] Codes = { "uk", "en", "es", "pt", "tr", "id", "vi", "zh",
+            "de", "fr", "it", "bg", "hu", "ja", "ko", "th", "hi", "ar", "fa", "ur" };
+        public static readonly string[] Names = { "Українська", "English", "Español", "Português", "Türkçe", "Bahasa Indonesia", "Tiếng Việt", "中文",
+            "Deutsch", "Français", "Italiano", "Български", "Magyar", "日本語", "한국어", "ไทย", "हिन्दी", "العربية", "فارسی", "اردو" };
+        public static bool Rtl { get { return Code == "ar" || Code == "fa" || Code == "ur"; } }
 
         static Dictionary<string, string> cur = new Dictionary<string, string>();
         static Dictionary<string, string> en = new Dictionary<string, string>();

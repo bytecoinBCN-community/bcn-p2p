@@ -2,6 +2,20 @@
 
 ## 0.1.1 — 03.12.2026 (pre-release)
 
+- New letter B in the logo (bar on the left, from `design-handoff/web-wallet/logo/logo-coin.svg`, 08.12.2026), as in
+  BCN Miner and BCN Wallet. Only the B changed: colours, ring and the lock badge stay. In the window (title bar, menu:
+  `Ui.Logo`) and in the icon (`tools/MakeIcon.cs` → `assets/app.ico`, 16–256 px; exe, taskbar, shortcuts), also
+  `docs/img/icon.png`. On 16–24 px the B has a thicker outline so it stays readable.
+  The screenshots in the READMEs and guides (`gui/screenshots`, `docs/img/<lang>`, `docs/img2/<lang>`: 167 files,
+  334 logos) got the new B in place with `gui/tools/LogoFix.cs` (finds the old coin by colour and shape, draws the new
+  B at the same size and colours, also under a dialog's dimming); `lang-fa.png` taken again. Not changed: the BasicSwap
+  pages (`bsx-*`, no Bytecoin logo) and two unused leftovers `docs/img2/p2p-swap-form.png`, `docs/img2/p2p-wallet.png`
+  (title bar).
+
+- 12 more languages in the Windows app (07.12.2026), 20 in all: German, French, Italian, Bulgarian, Hungarian,
+  Japanese, Korean, Thai, Hindi, Arabic, Persian, Urdu. 645 keys each, the same `{n}` and line breaks as English
+  (checked). Machine translations, not yet checked by native speakers. Arabic, Persian and Urdu mirror the whole
+  window (menu on the right); the coin logo stays as it is.
 - The main-network limits are said where an amount is chosen: the Create offer summary (escrow: 50 000 BCN per trade,
   50 trades in 24 hours; swaps: 20 000 BCN, 20 swaps, also counted in the 50) and the confirmation when taking an
   offer; the full text on hover over the title-bar warning (the redesign had hidden the banner that carried them).
@@ -12,6 +26,12 @@
   connection, HTTP 5xx) is a TemporaryError ("no connection to daemon"). Before, the first failed call put every swap
   in progress into "Error" (03.12.2026: the internet was down for some hours at night; both sides' swaps stopped and
   needed a manual edit). Checked on 166: DNS failure and refused connection both come back as TemporaryError.
+- basicswap-bcn: a watchdog for the BCN walletd processes. walletd 3.5.1 on a remote node does not come back after a
+  long network outage (stays at the old block with "CONNECTION_FAILED"; wallet calls time out and BasicSwap's page
+  hangs on them; 04.12.2026 after 5 hours without internet). Once a minute the top block of every walletd is compared
+  with the node's; one that is behind and has not moved for 10 minutes while the node answers is stopped and started
+  again by the next call (`BCN_WALLETD_STALL_SECONDS`, 0 turns it off). Nothing is done while the node itself does
+  not answer. `tests/test_walletd_watchdog.py` ALL OK on 166 (fake node/walletd, and a real walletd).
 - Interface redesign from the design handoff (03.12.2026), 8 languages:
   - Every page: the connected wallet in the menu (state dot, name, short address, sync bar; "Connect" when it does not
     answer; details on click), the experimental-network warning short in the title bar, a counter of active trades on

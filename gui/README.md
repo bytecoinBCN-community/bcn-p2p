@@ -1,7 +1,7 @@
 # BCN P2P — Windows GUI (0.1.0-test)
 
 WPF app for the mode-B escrow exchange (SPEC §5): offers, my trades (4 steps + chat), create offer, profile, settings,
-arbitrator panel. 8 languages, as in BCN Wallet; dark + light theme. **Test build: isolated testnet only.**
+arbitrator panel. 20 languages (Arabic, Persian and Urdu right to left); dark + light theme. **Test build: isolated testnet only.**
 
 ![dark](screenshots/trade-dark.png)
 ![light](screenshots/trade-light.png)
@@ -182,6 +182,15 @@ The same languages and mechanism as BCN Wallet (`../../bcn-wallet-gui`):
 - **Site link.** The "Bytecoin Community" link opens the site in the UI language: `bytecoin.community/<code>/`.
 - **Check.** All 8 files have the same keys and the same `{n}` and `\n` in every line.
 - **Not translated.** Texts that come from BasicSwap (its bid states) stay in English.
+
+**12 more (07.12.2026):** Deutsch, Français, Italiano, Български, Magyar, 日本語, 한국어, ไทย, हिन्दी, العربية, فارسی, اردو — 20 in all, 645 keys each, same `{n}` and `\n` as English (checked).
+- These are machine translations, not yet checked by native speakers (each file says so in its first line).
+- **Right to left.** Arabic, Persian and Urdu mirror the whole window (`FlowDirection`): the menu on the right, the window buttons on the left; the coin logo is kept unmirrored. Checked on a screen capture (PrintWindow returns such a window mirrored, so screenshots of it must be taken from the screen).
+- *System* picks one of the 20 when Windows uses it.
+- The 30-day price chart and the logo stay left to right; offer-list headers wrap only between words.
+
+![Persian, main build](screenshots/lang-fa.png)
+![Japanese, main build](screenshots/lang-ja.png)
 
 ## Test 21.11.2026 — `gui_test.ps1`, ALL OK
 

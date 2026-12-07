@@ -296,6 +296,9 @@ namespace BcnP2P
             return b;
         }
 
+        // Letter B of the Bytecoin logo, 1024x1024 view box (same path as tools/MakeIcon.cs and logo-coin.svg).
+        public const string LogoB = "F0 M330 245H612C668 250 716 280 742 330C752 350 756 365 756 385C756 430 728 472 676 494C730 515 770 565 770 622C770 705 705 765 620 772H330V622H438V686H592C630 686 655 660 655 620C655 580 630 553 592 553H190V467H330ZM438 332H578C615 332 641 360 641 398C641 438 612 467 572 467H438Z";
+
         // The Bytecoin coin logo from the design canvas (vector, 100x100 view box).
         public static FrameworkElement Logo(double size, bool fixedCoral = false)
         {
@@ -304,24 +307,28 @@ namespace BcnP2P
             Canvas.SetLeft(coin, 2); Canvas.SetTop(coin, 2);
             var ring = new Ellipse { Width = 84.5, Height = 84.5, StrokeThickness = 3.5 };
             Canvas.SetLeft(ring, 7.75); Canvas.SetTop(ring, 7.75);
-            var b = new Path { Data = Geometry.Parse("F0 M34 25H59C69 25 74 31 74 38C74 43 71.5 46.5 67.5 48.5C73.5 50.5 77 55.5 77 62C77 71 70.5 76 60.5 76H34ZM44.5 34V44H57C60.5 44 62.5 42 62.5 39C62.5 36 60.5 34 57 34ZM44.5 54.5V67H59C63 67 65.5 64.5 65.5 60.75C65.5 57 63 54.5 59 54.5Z") };
-            var bar = new Rectangle { Width = 20, Height = 7.5 };
-            Canvas.SetLeft(bar, 20); Canvas.SetTop(bar, 46.5);
+            // B with the bar on the left (design-handoff/web-wallet/logo/logo-coin.svg, 07.12.2026): one even-odd path in a
+            // 1024 box, scaled to this 100 box; the thin stroke of the same colour smooths the edges like in the SVG.
+            // The bar is part of the path, so the old separate bar rectangle is gone. Same as BCN Miner and BCN Wallet.
+            var g = Geometry.Parse(LogoB).Clone();
+            g.Transform = new ScaleTransform(100.0 / 1024, 100.0 / 1024);
+            var b = new Path { Data = g, StrokeThickness = 10 * 100.0 / 1024, StrokeLineJoin = PenLineJoin.Round };
             if (fixedCoral)
             {
                 var coral = new SolidColorBrush(Color.FromRgb(0xFF, 0x6A, 0x55));
                 var navy = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28));
-                coin.Fill = coral; ring.Stroke = navy; b.Fill = navy; bar.Fill = navy;
+                coin.Fill = coral; ring.Stroke = navy; b.Fill = navy; b.Stroke = navy;
             }
             else
             {
                 coin.SetResourceReference(Shape.FillProperty, "CoinFill");
                 ring.SetResourceReference(Shape.StrokeProperty, "CoinInk");
                 b.SetResourceReference(Shape.FillProperty, "CoinInk");
-                bar.SetResourceReference(Shape.FillProperty, "CoinInk");
+                b.SetResourceReference(Shape.StrokeProperty, "CoinInk");
             }
-            c.Children.Add(coin); c.Children.Add(ring); c.Children.Add(b); c.Children.Add(bar);
-            return new Viewbox { Width = size, Height = size, Child = c, VerticalAlignment = VerticalAlignment.Center };
+            c.Children.Add(coin); c.Children.Add(ring); c.Children.Add(b);
+            // the logo is a picture, not text: it must not mirror in the right-to-left languages (ar, fa, ur)
+            return new Viewbox { Width = size, Height = size, Child = c, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
         }
 
         public static ScrollViewer Scroll(UIElement content)
