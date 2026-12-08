@@ -43,7 +43,7 @@ namespace BcnP2P
         }
 
         string WalletName() { return S.Walletd == BcnWalletLink.Name ? BcnWalletLink.Name : (S.Walletd ?? "").Replace("http://", "").Replace("https://", ""); }
-        static string ShortAddr(string a, int head = 8, int tail = 6) { return string.IsNullOrEmpty(a) || a.Length <= head + tail + 1 ? a ?? "" : a.Substring(0, head) + "…" + a.Substring(a.Length - tail); }
+        static string ShortAddr(string a, int head = 8, int tail = 6) { return string.IsNullOrEmpty(a) || a.Length <= head + tail + 1 ? a ?? "" : (a.Substring(0, head) + "…" + a.Substring(a.Length - tail)).Ltr(); }
         bool WalletSyncing() { return wi != null && wi.Ok && !wi.Synced && wi.NodeHeight > 0; }
 
         void FillNavCard()
@@ -80,7 +80,7 @@ namespace BcnP2P
             var bal = U.T(BcnT(wi.Spendable) + " BCN", 17, WalletSyncing() ? "Muted" : "Text", true); bal.TextWrapping = TextWrapping.Wrap;
             var usd = UsdtOf(wi.Spendable);
             var balRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) }; balRow.Children.Add(bal);
-            if (usd != null && usd > 0) { var u = U.T("≈ " + Market.Price(usd) + " USDT", 11, "Muted"); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(6, 0, 0, 3); balRow.Children.Add(u); }
+            if (usd != null && usd > 0) { var u = U.T(("≈ " + Market.Price(usd) + " USDT").Ltr(), 11, "Muted"); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(6, 0, 0, 3); balRow.Children.Add(u); }
             navCard.Children.Add(balRow);
             if (WalletSyncing()) navCard.Children.Add(U.T(L.T("wd2.partial"), 11, "Muted"));
             // at most one short state line (the rest is on the Wallet page and in the details on click), by importance:
@@ -122,7 +122,7 @@ namespace BcnP2P
             var grid = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
             grid.Children.Add(Line2(L.T("wd2.source"), "walletd (RPC) · " + (S.Walletd == BcnWalletLink.Name ? "BCN Wallet" : WalletName()), "Text"));
             grid.Children.Add(Line2(L.T("wd2.net"), S.Net == "main" ? L.T("net.main") : L.T("net.test"), "Text"));
-            if (ok) grid.Children.Add(Line2(L.T("wd2.block"), wi.NodeHeight > 0 ? wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ") + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "—", "Text"));
+            if (ok) grid.Children.Add(Line2(L.T("wd2.block"), wi.NodeHeight > 0 ? wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr() + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr()) : "—", "Text"));
             if (ok) grid.Children.Add(Line2(L.T("wd2.avail"), BcnT(wi.Spendable) + " BCN", "Text"));
             if (ok && wi.Pending > 0) grid.Children.Add(Line2(L.T("wal.pending"), BcnT(wi.Pending) + " BCN", "Warn"));
             if (ok) grid.Children.Add(Line2(L.T("wd2.escrow"), BcnT(wi.Escrow) + " BCN" + (wi.EscrowCount > 0 ? " · " + L.F("wa.trades", wi.EscrowCount) : ""), "Text"));
@@ -291,11 +291,11 @@ namespace BcnP2P
         {
             var sp = new StackPanel();
             sp.Children.Add(U.H2(L.F("wd.t", coin)));
-            sp.Children.Add(Wrap(U.T(L.F("wd.avail", coin == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have), coin), 13, "Muted")));
+            sp.Children.Add(Wrap(U.T(L.F("wd.avail", coin == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have).Ltr(), coin), 13, "Muted")));
             var addr = U.Field(coin == "BCN" && wi != null && wi.Ok && !string.IsNullOrEmpty(wi.Address) ? wi.Address : "", L.T("wd.addr"));
             addr.FontFamily = U.Mono; addr.FontSize = 12; addr.TextWrapping = TextWrapping.Wrap;
             var amt = U.Field("", L.T("create.amount")); amt.Width = 260;
-            var all = new CheckBox { Content = L.F("wd.all", coin == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have), coin), IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
+            var all = new CheckBox { Content = L.F("wd.all", coin == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have).Ltr(), coin), IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
             all.SetResourceReference(Control.ForegroundProperty, "Text");
             Action sync = () => { amt.IsEnabled = all.IsChecked != true; if (all.IsChecked == true) amt.Text = ""; };
             all.Checked += (a, b) => sync(); all.Unchecked += (a, b) => sync(); sync();
@@ -368,11 +368,11 @@ namespace BcnP2P
                 string sDot = wi.StalledMin > 0 ? "Bad" : !wi.Synced ? "Warn" : "Good";
                 var sText = wi.StalledMin > 0 ? L.T("wa.stalled") : !wi.Synced && wi.NodeHeight <= 0 ? L.T("wa.nonode") : !wi.Synced ? L.T("wd2.syncing") : L.T("wa.synced");
                 var sync = U.H(6, U.Dot(sDot), U.T(sText, 14, sDot, true)); ((FrameworkElement)sync.Children[0]).VerticalAlignment = VerticalAlignment.Center;
-                var blk = Mono(wi.NodeHeight > 0 ? L.F("nav.block", wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "—", 11);
+                var blk = Mono(wi.NodeHeight > 0 ? L.F("nav.block", wi.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr()) + (wi.Synced ? "" : " / " + wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr()) : "—", 11);
                 var grid = new Grid();
                 for (int i = 0; i < 4; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(i == 0 ? 1.4 : 1, GridUnitType.Star) });
                 var cells = new[] {
-                    StripCell(L.T("wal.available"), avail, usd != null && usd > 0 ? U.T("≈ " + Market.Price(usd) + " USDT", 11, "Muted") : null, false),
+                    StripCell(L.T("wal.available"), avail, usd != null && usd > 0 ? U.T(("≈ " + Market.Price(usd) + " USDT").Ltr(), 11, "Muted") : null, false),
                     StripCell(L.T("wal.pending"), pend, wi.PendingBlocks > 0 ? U.T(L.F("wal.ready", wi.PendingBlocks, wi.PendingBlocks * 2), 11, "Muted") : null, false),
                     StripCell(L.T("wd2.escrow"), esc, U.T(L.F("wa.trades", wi.EscrowCount) + (wi.Claimable > 0 ? " · " + L.F("wal.claimable", BcnT(wi.Claimable)) : ""), 11, wi.Claimable > 0 ? "Good" : "Muted"), false),
                     StripCell(L.T("wa.sync"), sync, blk, true) };
@@ -441,7 +441,7 @@ namespace BcnP2P
                         walAccounts.Children.Add(TRow(AccCols, new UIElement[] {
                             U.H(0, U.T(k, 14, "Text", true), Small(L.T("wa.swap"))),
                             AddrCell(ad),
-                            Right(U.T((k == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have)) + " " + k, 14, "Text", true)),
+                            Right(U.T(((k == "BCN" ? Fmt(Amounts.Text(have)) : Amounts.Text(have)) + " " + k).Ltr(), 14, "Text", true)),
                             acts }));
                     }
             }
@@ -457,15 +457,15 @@ namespace BcnP2P
             {
                 var tx = o.Tx;
                 var kind = U.T(L.T("wal.op." + o.Kind) + (o.TradeKey != null ? " #" + o.TradeKey.Substring(0, 6) : ""), 13, o.Net >= 0 ? "Good" : "Text", true);
-                var txc = Mono(tx.Substring(0, 12) + "…"); txc.Cursor = Cursors.Hand; txc.ToolTip = tx + "\n" + L.T("btn.copy");
+                var txc = Mono((tx.Substring(0, 12) + "…").Ltr()); txc.Cursor = Cursors.Hand; txc.ToolTip = tx + "\n" + L.T("btn.copy");
                 txc.MouseLeftButtonUp += (a, e) => { try { Clipboard.SetText(tx); Toast(L.T("toast.copied"), 3); } catch { } };
                 walOps.Children.Add(TRow(oc, new UIElement[] {
                     kind,
                     U.T(o.Confirmed ? DateTimeOffset.FromUnixTimeSeconds(o.Time).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : L.T("wal.unconfirmed"), 12, o.Confirmed ? "Text" : "Warn"),
-                    Mono(o.Confirmed ? o.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ") : "—"),
+                    Mono(o.Confirmed ? o.Height.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr() : "—"),
                     txc,
                     Right(U.T(o.Fee > 0 ? BcnT(o.Fee) : "—", 12, "Muted")),
-                    Right(U.T((o.Net >= 0 ? "+" : "−") + BcnT(Math.Abs(o.Net)), 13, o.Net >= 0 ? "Good" : "Text", true)) }));
+                    Right(U.T(((o.Net >= 0 ? "+" : "−") + BcnT(Math.Abs(o.Net))).Ltr(), 13, o.Net >= 0 ? "Good" : "Text", true)) }));
             }
         }
 

@@ -74,7 +74,7 @@ namespace BcnP2P
             if (string.IsNullOrEmpty(a)) return "";
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < a.Length; i += 4) { if (i > 0) sb.Append(' '); sb.Append(a.Substring(i, Math.Min(4, a.Length - i))); }
-            return sb.ToString();
+            return sb.ToString().Ltr();
         }
 
         // a value to compare and copy: monospace text and a copy button
@@ -83,7 +83,7 @@ namespace BcnP2P
             var v = Wrap(U.T(shown, 12, "Text")); v.FontFamily = U.Mono;
             var box = new Border { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), Padding = new Thickness(10, 8, 10, 8), Child = v, Margin = new Thickness(0, 4, 0, 0) };
             box.SetResourceReference(Border.BackgroundProperty, "Bg"); box.SetResourceReference(Border.BorderBrushProperty, "Line");
-            var btn = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(copy); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
+            var btn = U.Btn(L.T("btn.copy"), "Small", (a, b) => { try { Clipboard.SetText(copy.Replace("\u200E", "")); Toast(L.T("toast.copied"), 3); } catch { } }, U.IcCopy);
             btn.HorizontalAlignment = HorizontalAlignment.Left; btn.Margin = new Thickness(0, 6, 0, 0);
             var sp = U.V(0, Wrap(U.T(label, 12, "Muted")), box, btn); sp.Margin = new Thickness(0, 10, 0, 0);
             return sp;
@@ -281,7 +281,7 @@ namespace BcnP2P
                 var v = Wrap(U.T(none ? L.T("det.none") : val, 14, none ? "Muted" : "Text"));
                 if (copy && !none) v.FontFamily = U.Mono;
                 var sp = U.V(2, U.T(label, 12, "Muted"), v);
-                if (copy && !none) sp.Children.Add(U.ActionLink(L.T("btn.copy"), () => { try { Clipboard.SetText(val); Toast(L.T("toast.copied"), 3); } catch { } }, 13));
+                if (copy && !none) sp.Children.Add(U.ActionLink(L.T("btn.copy"), () => { try { Clipboard.SetText(val.Replace("\u200E", "")); Toast(L.T("toast.copied"), 3); } catch { } }, 13));
                 U.Add(box, sp, 8);
             };
             bool seller = Json.S(t, "side") == "seller", arb = Json.S(t, "role") == "arbiter", swap = Json.S(t, "proto") == "swap";
@@ -360,7 +360,7 @@ namespace BcnP2P
             var a = PayAddress.Clean(typed); var c = PayAddress.Test(a, coin); bool test = S.Net != "main";
             block = false; brush = "Muted";
             if (c.R == PayAddress.Res.Empty) return L.T("pa.hint." + coin);
-            var end = a.Length > 16 ? a.Substring(0, 8) + "…" + a.Substring(a.Length - 8) : a;
+            var end = a.Length > 16 ? (a.Substring(0, 8) + "…" + a.Substring(a.Length - 8)).Ltr() : a.Ltr();
             if (c.R == PayAddress.Res.Ok)
             {
                 brush = test ? "Warn" : "Good";

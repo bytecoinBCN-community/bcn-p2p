@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- The `BCNP2P_SHOT` screenshot hook mirrored Arabic, Persian and Urdu (the brush draws the content without the
+  window's right-to-left mirroring); the picture is flipped back now. Reported by the handbook session.
+- Arabic, Persian, Urdu: numbers grouped with spaces fell apart into reversed pieces ("8 401.09203 BCN" as
+  "BCN 401.09203 8", block "3 677 779" as "779 677 3"), also addresses in groups of 4 and "+5%". Every grouped number,
+  address group and ±5% now gets a left-to-right mark (`L.Ltr()`), and for these languages the window language is
+  en-US: with an Arabic window language WPF treats the digits as Arabic numbers and no mark helps (the isolate and
+  embedding marks U+2066..2069 / U+202A..202C do nothing in WPF on .NET 4.8). Copy buttons in the trade details drop
+  the marks. Also the not-grouped amounts of the swap wallets ("0.04999588 LTC") and "≈ … USDT" on the Wallet page,
+  the signed amounts of the operations table ("1 000.00213−" → "−1 000.00213") and every shortened hash, key or
+  address ("…cf3dca306ed3" → "cf3dca306ed3…").
+- `BCNP2P_SHOT` takes exactly the window's rectangle (some ar/fa/ur shots had the window shrunk and shifted in a bigger
+  blank picture; not reproduced here, the cause is a guess: the brush took bounds of content sticking out).
+
+- basicswap-bcn (`windows_compat.py`): BasicSwap did not start after a daemon had stopped uncleanly (window closed,
+  PC switched off). The daemon's old RPC `.cookie` stayed behind; BasicSwap read it before the new daemon wrote its
+  own, every Particl call failed ("incorrect password"), and after 10 minutes BasicSwap gave up without opening its
+  page (08.12.2026). `startDaemon` now removes a `.cookie` in the daemon's datadir before starting it. Checked on a
+  copy of the package (stale cookies in the datadir and in testnet/ removed, the patch applies once); applied to
+  `gui/basicswap-pkg` and to the installed 0.1.1 portable copy on this PC.
+
 ## 0.1.1 — 03.12.2026 (pre-release)
 
 - New letter B in the logo (bar on the left, from `design-handoff/web-wallet/logo/logo-coin.svg`, 08.12.2026), as in

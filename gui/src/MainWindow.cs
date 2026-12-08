@@ -103,7 +103,14 @@ namespace BcnP2P
                         {
                             var bg = TryFindResource("Bg") as Brush ?? Background ?? Brushes.White;
                             dc.DrawRectangle(bg, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
-                            dc.DrawRectangle(new VisualBrush(el), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+                            // right-to-left (ar, fa, ur): the brush draws the content without the window's mirroring, so the
+                            // picture came out mirrored (glyphs reversed); flip it back
+                            if (FlowDirection == FlowDirection.RightToLeft) dc.PushTransform(new ScaleTransform(-1, 1, el.ActualWidth / 2, 0));
+                            // the brush's own bounds include whatever sticks out of the window (seen with ar/fa/ur: the
+                            // window came out shrunk and shifted in a bigger blank picture); take exactly the window's rect
+                            var vb = new VisualBrush(el) { Viewbox = new Rect(0, 0, el.ActualWidth, el.ActualHeight), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+                            dc.DrawRectangle(vb, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+                            if (FlowDirection == FlowDirection.RightToLeft) dc.Pop();
                         }
                         rtb.Render(dv);
                         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
@@ -263,10 +270,10 @@ namespace BcnP2P
         // swaps 20 000 BCN / 20 a day on top
         static string LimitText(bool swap)
         {
-            var esc = L.F("limit.escrow", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay);
+            var esc = L.F("limit.escrow", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr(), Engine.MainMaxPerDay);
             return swap ? SwapLimitText() + " " + L.F("limit.count", Engine.MainMaxPerDay) : esc;
         }
-        static string SwapLimitText() { return L.F("swap.limit", Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.SwapMaxPerDay); }
+        static string SwapLimitText() { return L.F("swap.limit", Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr(), Engine.SwapMaxPerDay); }
         string Explain(string err)
         {
             if (err.Contains("over the swap limit:")) return SwapLimitText();
@@ -283,7 +290,7 @@ namespace BcnP2P
             var pend = System.Text.RegularExpressions.Regex.Match(err, @"escrow has no spendable BCN yet \(pending ([0-9.]+)\)");
             if (pend.Success) return pend.Groups[1].Value == "0" ? L.T("claim.none") : L.F("claim.wait", pend.Groups[1].Value);
             if (err.Contains("faucet is empty")) return L.T("tw.err.empty");
-            if (err.Contains("over the limit:")) return L.F("err.limit", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay);
+            if (err.Contains("over the limit:")) return L.F("err.limit", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr(), Engine.MainMaxPerDay);
             if (err.Contains("no relay accepted the offer")) return L.T("err.relay.offer");   // also a clock ahead: relays refuse events from the future
             var ck = System.Text.RegularExpressions.Regex.Match(err, @"\Aclock (-?\d+)\z");
             if (ck.Success) return ClockText(long.Parse(ck.Groups[1].Value)) + " " + L.T("clock.stop");
@@ -341,7 +348,7 @@ namespace BcnP2P
             {
                 var warn = U.T("⚠ " + L.T("banner.short"), 12, "Warn", true); warn.VerticalAlignment = VerticalAlignment.Center; warn.Margin = new Thickness(18, 0, 0, 0);
                 // the full text with the limits on hover
-                warn.ToolTip = L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay) + (SwapsShown ? "\n" + SwapLimitText() : "");
+                warn.ToolTip = L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr(), Engine.MainMaxPerDay) + (SwapsShown ? "\n" + SwapLimitText() : "");
                 brand.Children.Add(warn);
             }
             title.Children.Add(brand);
@@ -362,7 +369,7 @@ namespace BcnP2P
             body.Children.Add(BuildNav());
             var host = new Grid();
             // the test network is said all the time, not only by a small badge: its coins are worthless, real ones must not be sent
-            var bannerT = Wrap(U.T("⚠ " + (Settings.MainOnly ? L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "), Engine.MainMaxPerDay) + (SwapsShown ? " " + SwapLimitText() : "") : L.T("banner.test")), 12, "Warn", true));
+            var bannerT = Wrap(U.T("⚠ " + (Settings.MainOnly ? L.F("banner.main", Engine.MainMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr(), Engine.MainMaxPerDay) + (SwapsShown ? " " + SwapLimitText() : "") : L.T("banner.test")), 12, "Warn", true));
             netBanner = new Border { Padding = new Thickness(28, 7, 24, 7), BorderThickness = new Thickness(0, 0, 0, 1), Child = bannerT, Visibility = S.Net == "main" || Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible };
             netBanner.SetResourceReference(Border.BackgroundProperty, "WarnBg"); netBanner.SetResourceReference(Border.BorderBrushProperty, "Line");
             // a clock off from the network's: trading would fail in odd ways, so it is said on every page
@@ -626,7 +633,7 @@ namespace BcnP2P
                 var initials = o.Maker.Substring(0, 2).ToUpperInvariant();
                 var av = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Child = new TextBlock { Text = initials, FontSize = 12, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 av.SetResourceReference(Border.BackgroundProperty, "NavActive");
-                var whoT = U.T(o.Mine ? L.T("offers.you") : o.Maker.Substring(0, 6) + "…", 14, "Text", true); whoT.ToolTip = o.Maker;
+                var whoT = U.T(o.Mine ? L.T("offers.you") : (o.Maker.Substring(0, 6) + "…").Ltr(), 14, "Text", true); whoT.ToolTip = o.Maker;
                 var who = !o.Supported && o.Proto != "swap" ? U.V(0, whoT, U.T(ProtoLabel(o), 12, "Muted")) : (FrameworkElement)whoT;
                 who.VerticalAlignment = VerticalAlignment.Center;
                 var type = U.V(4, Tag(iBuy ? L.T("offers.t.buy") : L.T("offers.t.sell"), iBuy ? BuyColor : SellColor),
@@ -804,8 +811,8 @@ namespace BcnP2P
         static string DevText(double dev)
         {
             // past +999% (or −90%) a percentage says nothing: the factor does ("×40 000", "÷100")
-            if (dev >= 900) { var k = 1 + dev / 100; return "×" + Math.Round(k).ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " "); }
-            if (dev < -90) { var k = 100 / (100 + dev); return "÷" + (k >= 1e6 ? ">1 000 000" : Math.Round(k).ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")); }
+            if (dev >= 900) { var k = 1 + dev / 100; return "×" + Math.Round(k).ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr(); }
+            if (dev < -90) { var k = 100 / (100 + dev); return "÷" + (k >= 1e6 ? ">1 000 000" : Math.Round(k).ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr()); }
             return (dev >= 0 ? "+" : "−") + Math.Abs(dev).ToString(Math.Abs(dev) >= 100 ? "0" : "0.0", CultureInfo.InvariantCulture) + "%";
         }
 
@@ -935,7 +942,7 @@ namespace BcnP2P
         static string Fmt(string num)
         {
             decimal d;
-            return decimal.TryParse(num, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out d) ? d.ToString("#,0.##################", CultureInfo.InvariantCulture).Replace(",", " ") : num;
+            return decimal.TryParse(num, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out d) ? d.ToString("#,0.##################", CultureInfo.InvariantCulture).Replace(",", " ").Ltr() : num.Ltr();
         }
 
         void TakeOffer(Engine.Offer o)
@@ -1356,7 +1363,7 @@ namespace BcnP2P
                     {
                         var bcnAtMin = (decimal)((double)smin / rc.Value);
                         hint += " " + L.F("swap.min.bcn", Fmt(Math.Ceiling(bcnAtMin).ToString("0", CultureInfo.InvariantCulture)));
-                        if (bcnAtMin > Engine.SwapMaxBcn) { over = true; hint += " " + L.F("swap.min.over", coin, Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")); }
+                        if (bcnAtMin > Engine.SwapMaxBcn) { over = true; hint += " " + L.F("swap.min.over", coin, Engine.SwapMaxBcn.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr()); }
                     }
                     sumNote.Text = (sumNote.Text == "" ? "" : sumNote.Text + "\n") + hint;
                     sumNote.SetResourceReference(TextBlock.ForegroundProperty, below || over ? "Bad" : "Muted");
@@ -1434,7 +1441,7 @@ namespace BcnP2P
                 if (v != null && mkFactor != 1m && decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out mv))
                     v = Amounts.Text(Math.Round(mv * mkFactor, Amounts.Decimals(coin)));
                 filling = true; total.Text = v ?? ""; filling = false;
-                say(why ?? L.F("create.fill.done", Ago(market.Updated) + (market.Indicative ? " (" + L.T("mk.indicative") + ")" : "")) + (mkFactor > 1m ? " +5%" : mkFactor < 1m ? " −5%" : "")
+                say(why ?? L.F("create.fill.done", Ago(market.Updated) + (market.Indicative ? " (" + L.T("mk.indicative") + ")" : "")) + (mkFactor > 1m ? " " + "+5%".Ltr() : mkFactor < 1m ? " " + "−5%".Ltr() : "")
                     + (why == null && market.Stale ? "\n⚠ " + L.F("create.fill.stale", Ago(market.SourceTime)) : ""));
                 fillNote.SetResourceReference(TextBlock.ForegroundProperty, why == null && market.Stale ? "Warn" : "Muted");
                 upd();
@@ -1445,7 +1452,7 @@ namespace BcnP2P
             var fillBtn = mkBtn(L.T("create.fill.m"), 1m);
             amount.TextChanged += (a, b) => { upd(); if (follow) fillMarket(); };
             total.TextChanged += (a, b) => { if (!filling) { follow = false; say(""); } upd(); };
-            var totalRow = U.H(8, total, mkBtn("−5%", 0.95m), fillBtn, mkBtn("+5%", 1.05m)); totalRow.HorizontalAlignment = HorizontalAlignment.Left;
+            var totalRow = U.H(8, total, mkBtn("−5%".Ltr(), 0.95m), fillBtn, mkBtn("+5%".Ltr(), 1.05m)); totalRow.HorizontalAlignment = HorizontalAlignment.Left;
             var totalBox = U.V(5, totalLbl, totalRow, fillNote);
             publish = U.Btn(L.T("create.publish"), "Primary", (a, b) =>
             {
@@ -1539,7 +1546,7 @@ namespace BcnP2P
             // how others see you: the short key (as in the offers list), a "new member" badge, the way to the offers
             var av = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(26), Child = new TextBlock { Text = npub.Substring(0, 2).ToUpperInvariant(), FontSize = 18, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             av.SetResourceReference(Border.BackgroundProperty, "NavActive");
-            var nameRow = U.H(10, U.T(string.IsNullOrEmpty(S.Name) ? npub.Substring(0, 6) + "…" : S.Name, 18, "Text", true));
+            var nameRow = U.H(10, U.T(string.IsNullOrEmpty(S.Name) ? (npub.Substring(0, 6) + "…").Ltr() : S.Name, 18, "Text", true));
             if (done < 3) { var np = Pill(L.T("prof.new"), "Warn"); np.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(np); }   // added after U.H: its spacing is not applied
             var who = U.V(4, nameRow, U.T(L.T("prof.seen"), 12, "Muted"), Mono(ShortAddr(npub, 12, 8), 12));
             who.VerticalAlignment = VerticalAlignment.Center; who.Margin = new Thickness(14, 0, 0, 0);
@@ -1582,7 +1589,11 @@ namespace BcnP2P
         // ============================================================ settings
         void SetLangAttr()
         {
-            try { Language = System.Windows.Markup.XmlLanguage.GetLanguage(L.Code == "zh" ? "zh-CN" : L.Code); } catch { }
+            // ar/fa/ur: with an Arabic window language WPF treats the digits as Arabic numbers, and a number grouped with
+            // spaces ("8 401.09", "3 677 779") or an address in groups of 4 falls apart into reversed pieces whatever
+            // marks are added; with en-US the left-to-right mark of L.Ltr() keeps them whole (checked 08.12.2026).
+            // Segoe UI draws the Arabic script itself, so the fonts do not change.
+            try { Language = System.Windows.Markup.XmlLanguage.GetLanguage(L.Code == "zh" ? "zh-CN" : L.Rtl ? "en-US" : L.Code); } catch { }
             // Arabic, Persian, Urdu: the whole window mirrors (menu on the right, text from the right)
             FlowDirection = L.Rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         }
@@ -1709,7 +1720,7 @@ namespace BcnP2P
             tradesBadge.SetResourceReference(Border.BackgroundProperty, mine > 0 ? "Accent" : "Line");
             if (mine > 0) tradesBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0x10, 0x1B, 0x28)); else tradesBadgeText.SetResourceReference(TextBlock.ForegroundProperty, "Text");
             tradesBadge.ToolTip = L.F("needs.badge", mine, active);
-            if (navNet2 != null) navNet2.Text = (S.Net == "main" ? L.T("net.main") : L.T("net.test")) + (wi != null && wi.NodeHeight > 0 ? " · " + L.F("nav.block", wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ")) : "");
+            if (navNet2 != null) navNet2.Text = (S.Net == "main" ? L.T("net.main") : L.T("net.test")) + (wi != null && wi.NodeHeight > 0 ? " · " + L.F("nav.block", wi.NodeHeight.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ").Ltr()) : "");
             // the long banner only for the test network (its coins are worthless); the main network is said in the title bar
             if (netBanner != null) netBanner.Visibility = S.Net == "main" || Settings.MainOnly ? Visibility.Collapsed : Visibility.Visible;
             if (clockBanner != null)

@@ -266,7 +266,7 @@ namespace BcnP2P
         public static string Usd(double v)
         {
             if (v == 0) return "$0";
-            return v < 1 ? "$" + Price(v) : "$" + v.ToString("#,0.##", CultureInfo.InvariantCulture).Replace(",", " ");
+            return v < 1 ? "$" + Price(v) : "$" + v.ToString("#,0.##", CultureInfo.InvariantCulture).Replace(",", " ").Ltr();
         }
     }
 }

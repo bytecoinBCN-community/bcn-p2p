@@ -19,6 +19,12 @@ namespace BcnP2P
             "Deutsch", "Français", "Italiano", "Български", "Magyar", "日本語", "한국어", "ไทย", "हिन्दी", "العربية", "فارسی", "اردو" };
         public static bool Rtl { get { return Code == "ar" || Code == "fa" || Code == "ur"; } }
 
+        // A number grouped with spaces ("8 401.09203", block "3 677 779") or an address in groups is split by an
+        // RTL paragraph into runs shown in reverse ("401.09203 8"). A left-to-right mark before it makes its digits
+        // one left-to-right run (and a following "BCN" stays after it); one after it keeps the next neutral off it.
+        // WPF on .NET 4.8 ignores the isolate (U+2066..2069) and embedding (U+202A..202C) marks: checked 08.12.2026.
+        public static string Ltr(this string s) { return Rtl && !string.IsNullOrEmpty(s) ? "‎" + s + "‎" : s; }
+
         static Dictionary<string, string> cur = new Dictionary<string, string>();
         static Dictionary<string, string> en = new Dictionary<string, string>();
         public static string Code { get; private set; }
