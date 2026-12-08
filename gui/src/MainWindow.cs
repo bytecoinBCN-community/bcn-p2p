@@ -1025,14 +1025,23 @@ namespace BcnP2P
                     var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(-6, 0, 10, 0) };
                     bar.SetResourceReference(Border.BackgroundProperty, "Accent"); DockPanel.SetDock(bar, Dock.Left); row.Children.Add(bar);
                     var turn = U.T(L.T("turn.you") + ": " + TurnText(t), 11, "Warn", true); turn.HorizontalAlignment = HorizontalAlignment.Right;
+                    // long translations (de, fr) wrap instead of taking the row's width
+                    turn.TextWrapping = TextWrapping.Wrap; turn.TextAlignment = TextAlignment.Right; turn.MaxWidth = 220;
                     right = U.V(2, stT, turn);
                 }
                 DockPanel.SetDock(right, Dock.Right); right.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(right);
                 // the hash grey and monospace (coral read as an error), then role and mode
-                var idLine = U.H(0, Mono("#" + key.Substring(0, 6)), U.T(" · " + (role == "maker" ? L.T("trades.maker") : role == "taker" ? L.T("trades.taker") : L.T("trades.arbiter"))
-                    + (role != "arbiter" ? " · " + (Json.S(t, "proto") == "swap" ? L.T("proto.swap") : L.T("proto.escrow")) : ""), 12, "Muted"));
-                row.Children.Add(U.V(2, U.T(what, 14, "Text", true), idLine, U.T(DateLine(t) + (Json.S(t, "note") is string && Json.S(t, "note") != "" ? " · ✎" : ""), 12, "Muted")));
+                // a WrapPanel, not a horizontal StackPanel: that one let a long role/mode run under the state on the right
+                var idLine = new WrapPanel();
+                idLine.Children.Add(Mono("#" + key.Substring(0, 6)));
+                var roleT = U.T(" · " + (role == "maker" ? L.T("trades.maker") : role == "taker" ? L.T("trades.taker") : L.T("trades.arbiter"))
+                    + (role != "arbiter" ? " · " + (Json.S(t, "proto") == "swap" ? L.T("proto.swap") : L.T("proto.escrow")) : ""), 12, "Muted");
+                roleT.TextWrapping = TextWrapping.Wrap; idLine.Children.Add(roleT);
+                var whatT = U.T(what, 14, "Text", true); whatT.TextWrapping = TextWrapping.Wrap;
+                var dateT = U.T(DateLine(t) + (Json.S(t, "note") is string && Json.S(t, "note") != "" ? " · ✎" : ""), 12, "Muted"); dateT.TextWrapping = TextWrapping.Wrap;
+                var left = U.V(2, whatT, idLine, dateT); left.Margin = new Thickness(0, 0, 10, 0);
+                row.Children.Add(left);
                 var b = new Button { Style = U.St("Row"), Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(6, 3, 6, 0) };
                 if (key == selKey) b.SetResourceReference(Control.BackgroundProperty, "Sel");
                 b.Click += (a, e) => { selKey = key; Refresh(); };

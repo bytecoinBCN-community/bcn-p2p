@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- My trades: a long role/mode line (German "von Ihnen angenommen · Treuhand…") ran under "your move: …" on the right;
+  the left lines and "your move" wrap now. Reported by the handbook session.
 - The `BCNP2P_SHOT` screenshot hook mirrored Arabic, Persian and Urdu (the brush draws the content without the
   window's right-to-left mirroring); the picture is flipped back now. Reported by the handbook session.
 - Arabic, Persian, Urdu: numbers grouped with spaces fell apart into reversed pieces ("8 401.09203 BCN" as
