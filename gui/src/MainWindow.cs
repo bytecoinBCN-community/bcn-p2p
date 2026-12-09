@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -633,17 +633,21 @@ namespace BcnP2P
                 var initials = o.Maker.Substring(0, 2).ToUpperInvariant();
                 var av = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Child = new TextBlock { Text = initials, FontSize = 12, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 av.SetResourceReference(Border.BackgroundProperty, "NavActive");
-                var whoT = U.T(o.Mine ? L.T("offers.you") : (o.Maker.Substring(0, 6) + "…").Ltr(), 14, "Text", true); whoT.ToolTip = o.Maker;
+                var whoT = U.T(o.Mine ? L.T("offers.you") : o.Maker.Substring(0, 6) + "…", 14, "Text", true); whoT.ToolTip = o.Maker;
+                // the id laid out left to right as a whole; it is trimmed to the cell (row below: a DockPanel, not a StackPanel,
+                // whose unlimited width let a narrow column cut the id's first letter in right-to-left languages)
+                if (!o.Mine) whoT.FlowDirection = FlowDirection.LeftToRight;
+                whoT.TextWrapping = TextWrapping.NoWrap; whoT.TextTrimming = TextTrimming.CharacterEllipsis; whoT.HorizontalAlignment = HorizontalAlignment.Left;
                 var who = !o.Supported && o.Proto != "swap" ? U.V(0, whoT, U.T(ProtoLabel(o), 12, "Muted")) : (FrameworkElement)whoT;
                 who.VerticalAlignment = VerticalAlignment.Center;
                 var type = U.V(4, Tag(iBuy ? L.T("offers.t.buy") : L.T("offers.t.sell"), iBuy ? BuyColor : SellColor),
                     o.Proto == "swap" ? Tag("⇄ " + L.T("offers.t.swap"), gray) : Tag(L.T("offers.t.escrow"), gray, U.IcShield));
-                UIElement price = U.T(Sig6(PricePerBcn(o)) + " " + o.Coin, 14, "Text", true);
+                UIElement price = U.T((Sig6(PricePerBcn(o)) + " " + o.Coin).Ltr(), 14, "Text", true);
                 var ou = Market.OfferUsdt(market, o.Amount, o.Total, o.Coin);
                 if (ou != null)
                 {
                     var dev = Market.Dev(market, ou);
-                    var ul = U.T("≈ " + Market.Price(ou) + " USDT", 11, "Muted");
+                    var ul = U.T(("≈ " + Market.Price(ou) + " USDT").Ltr(), 11, "Muted");
                     if (dev != null)
                     {
                         var dl = U.T(L.F("mk.offer.dev", DevText(dev.Value)), 11, "Muted", true);
@@ -677,7 +681,9 @@ namespace BcnP2P
                     btn.Height = 34; btn.FontSize = 13;
                     btn.Background = new SolidColorBrush(iBuy ? BuyColor : SellColor);
                 }
-                var row = RowGrid(type, U.H(10, av, who), price, amount, coin, btn);
+                var whoCell = new DockPanel { LastChildFill = true };
+                av.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(av, Dock.Left); whoCell.Children.Add(av); whoCell.Children.Add(who);
+                var row = RowGrid(type, whoCell, price, amount, coin, btn);
                 row.VerticalAlignment = VerticalAlignment.Center;
                 var rb = new Border { BorderThickness = new Thickness(4, 0, 0, 1), Padding = new Thickness(12, 12, 16, 12), Child = row };
                 rb.SetResourceReference(Border.BorderBrushProperty, "Grid");
@@ -847,7 +853,7 @@ namespace BcnP2P
             var md = market;
             if (md == null) { var w = U.T(L.T("mk.loading"), 12, "Muted"); w.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(w); return card; }
 
-            var refT = U.T(md.Ref != null ? Market.Price(md.Ref) + " USDT" : "—", 20, "Text", true); refT.Margin = new Thickness(0, 8, 0, 0);
+            var refT = U.T(md.Ref != null ? (Market.Price(md.Ref) + " USDT").Ltr() : "—", 20, "Text", true); refT.Margin = new Thickness(0, 8, 0, 0);
             sp.Children.Add(refT);
             var basis = md.RefMethod == null ? "" : L.F("mk.basis." + md.RefMethod, md.RefMarkets) + (md.Indicative ? " · " + L.T("mk.indicative") : "");
             var bT = U.T(basis, 11, "Muted"); bT.TextWrapping = TextWrapping.Wrap; sp.Children.Add(bT);
@@ -1405,7 +1411,7 @@ namespace BcnP2P
                 bool sell = side == "sell", ok = a > 0 && tt > 0;
                 sumRow(L.T(sell ? "sum.sell" : "sum.buy"), a > 0 ? Fmt(Amounts.Text(a)) + " BCN" : "—", null);
                 sumRow(L.T(sell ? "sum.get" : "sum.pay"), tt > 0 ? Fmt(Amounts.Text(tt)) + " " + coin : "—", null);
-                if (ok) sumRow(L.T("sum.price"), Market.Price((double)(tt / a)) + " " + coin, "Muted");
+                if (ok) sumRow(L.T("sum.price"), (Market.Price((double)(tt / a)) + " " + coin).Ltr(), "Muted");
                 sumRow(L.T("create.mode"), proto == "swap" ? L.T("proto.swap") : L.T("proto.escrow"), "Muted");
                 if (proto == "escrow") sumRow(L.T("sum.arb"), L.T("sum.arb.v"), "Muted");
                 sumRow(L.T("sum.fee"), proto == "swap" ? L.F("sum.fee.swap", Amounts.Text(Engine.SwapBcnFee)) : L.T("sum.fee.escrow"), "Muted");

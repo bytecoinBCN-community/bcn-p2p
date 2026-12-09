@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Arabic, Persian, Urdu: the maker id in the offers list ("a4c4b7…") lost half of its first letter; the id is laid out
+  left to right as a whole and the avatar + id cell is a DockPanel with trimming (a horizontal StackPanel had no width
+  limit, so a narrow column cut it at its start). Reported by the handbook session.
+- Arabic, Persian, Urdu: the offer price per BCN, its "≈ … USDT", the market reference price, the price in the new
+  offer summary and in the trade details showed the coin before the number ("BTC 0.00001"); they get `L.Ltr()` now.
+  Reported by the handbook session.
 - My trades: a long role/mode line (German "von Ihnen angenommen · Treuhand…") ran under "your move: …" on the right;
   the left lines and "your move" wrap now. Reported by the handbook session.
 - The `BCNP2P_SHOT` screenshot hook mirrored Arabic, Persian and Urdu (the brush draws the content without the

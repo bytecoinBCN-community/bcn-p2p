@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -289,7 +289,7 @@ namespace BcnP2P
             var a = Amounts.Parse(Json.S(t, "amount"), "BCN"); var tot = Amounts.Parse(Json.S(t, "total"), coin);
 
             head(L.T("det.money"));
-            if (a != null && tot != null) row(L.T("det.price"), Market.Price((double)(tot.Value / a.Value)) + " " + coin, false);
+            if (a != null && tot != null) row(L.T("det.price"), (Market.Price((double)(tot.Value / a.Value)) + " " + coin).Ltr(), false);
             var rate = Json.Obj(t, "rate");
             double bu = 0; string usdt = null;
             if (rate != null && a != null && double.TryParse(Json.S(rate, "bcn_usdt"), NumberStyles.Float, CultureInfo.InvariantCulture, out bu))
